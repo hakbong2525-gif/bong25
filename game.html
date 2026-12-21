@@ -333,7 +333,7 @@ const RING_LEN = 389.56;
 const scoreEl = document.getElementById('score');
 const resultEl = document.getElementById('result');
 
-const ws = new WebSocket(`ws://${location.host}`);
+const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
 function broadcast() {
   if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'state', phase: game.phase, score: game.score, laser: laserOn }));
 }
