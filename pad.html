@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>조종기</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; touch-action: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(160deg, #2f6fe0, #12306e); font-family: sans-serif; }
+  #hint { position: fixed; top: 12px; width: 100%; text-align: center; color: #cfe0ff; font-size: 16px; }
+
+  #go { position: fixed; top: 10vh; left: 50%; transform: translateX(-50%); min-width: 40vmin; padding: 2.5vmin 5vmin;
+        border-radius: 999px; border: 4px solid #fff3b0; background: linear-gradient(#ffd23f, #f29d00);
+        color: #3a2500; font-size: 5.5vmin; font-weight: bold; box-shadow: 0 6px 14px rgba(0,0,0,.5); }
+  #go:disabled { background: rgba(10, 20, 50, .55); border-color: rgba(255,255,255,.25); color: #fff; }
+
+  #laser { position: fixed; top: 10vh; right: 5vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #ffb3b3; background: rgba(120, 10, 10, .6); color: #fff; font-size: 4vmin; font-weight: bold; }
+  #laser.on { background: #ff2a2a; box-shadow: 0 0 18px #ff2a2a; }
+
+  #base { position: fixed; left: 8vw; bottom: 12vh; width: 38vmin; height: 38vmin; border-radius: 50%;
+          background: rgba(10, 20, 50, .45); border: 4px solid rgba(255,255,255,.25); }
+  #stick { position: absolute; left: 50%; top: 50%; width: 52%; height: 52%; margin: -26% 0 0 -26%;
+           border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a4a4a, #111);
+           box-shadow: 0 6px 14px rgba(0,0,0,.6); }
+
+  #grab { position: fixed; right: 10vw; bottom: 14vh; width: 30vmin; height: 30vmin; border-radius: 50%;
+          border: 6px solid #ffd2cc; background: radial-gradient(circle at 35% 30%, #ff7b6b, #c42f1f);
+          color: #fff; font-size: 6vmin; font-weight: bold; box-shadow: 0 8px 18px rgba(0,0,0,.5); }
+  #grab:active { transform: scale(.94); filter: brightness(1.25); }
+</style>
+</head>
+<body>
+<div id="hint">폰을 가로로 눕혀서 쓰세요</div>
+<button id="go">시작!</button>
+<button id="laser">레이저 끔</button>
+<div id="base"><div id="stick"></div></div>
+<button id="grab">잡기!</button>
+
+<script>
+const ws = new WebSocket(`ws://${location.host}`);
+const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+// ===== 시작 / 다시 하기 버튼 =====
+const go = document.getElementById('go');
+const lz = document.getElementById('laser');
+let phase = 'ready', score = 0, laserOn = false;
+function render() {
+  lz.textContent = laserOn ? '레이저 켬' : '레이저 끔';
+  lz.classList.toggle('on', laserOn);
+  if (phase === 'ready') { go.textContent = '시작!'; go.disabled = false; }
+  else if (phase === 'playing') { go.textContent = `구슬 ${score}개`; go.disabled = true; }
+  else { go.textContent = `끝! ${score}개 · 다시 하기`; go.disabled = false; }
+}
+ws.onopen = () => send({ type: 'hello' });
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.type === 'state') { phase = m.phase; score = m.score; laserOn = !!m.laser; render(); }
+};
+lz.addEventListener('pointerdown', () => send({ type: 'laser' }));
+go.addEventListener('pointerdown', () => {
+  if (phase === 'ready') send({ type: 'start' });
+  else if (phase === 'over') send({ type: 'reset' });
+});
+render();
+
+// ===== 조이스틱 =====
+const base = document.getElementById('base');
+const stick = document.getElementById('stick');
+let activeId = null;
+let lastX = 0, lastZ = 0;
+
+function setStick(clientX, clientY) {
+  const r = base.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const max = r.width / 2 - r.width * 0.1;
+  let dx = clientX - cx, dy = clientY - cy;
+  const len = Math.hypot(dx, dy);
+  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+  stick.style.transform = `translate(${dx}px, ${dy}px)`;
+
+  const dead = max * 0.25;
+  const x = Math.abs(dx) < dead ? 0 : Math.sign(dx);
+  const z = Math.abs(dy) < dead ? 0 : Math.sign(dy);
+  if (x !== lastX) { send({ type: 'move', dir: x }); lastX = x; }
+  if (z !== lastZ) { send({ type: 'moveZ', dir: z }); lastZ = z; }
+}
+
+function release() {
+  activeId = null;
+  stick.style.transform = 'translate(0, 0)';
+  send({ type: 'move', dir: 0 });
+  send({ type: 'moveZ', dir: 0 });
+  lastX = 0; lastZ = 0;
+}
+
+base.addEventListener('pointerdown', (e) => {
+  activeId = e.pointerId;
+  base.setPointerCapture(e.pointerId);
+  setStick(e.clientX, e.clientY);
+});
+base.addEventListener('pointermove', (e) => {
+  if (e.pointerId === activeId) setStick(e.clientX, e.clientY);
+});
+base.addEventListener('pointerup', (e) => { if (e.pointerId === activeId) release(); });
+base.addEventListener('pointercancel', release);
+
+document.getElementById('grab').addEventListener('pointerdown', () => {
+  send({ type: 'grab' });
+  navigator.vibrate && navigator.vibrate([40, 30, 40]);
+});
+</script>
+</body>
+</html>

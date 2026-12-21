@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>BONG25 뽑기 게임</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1626; }
+  #qr { position: fixed; right: 24px; bottom: 24px; background: #fff; padding: 10px; border-radius: 12px; text-align: center; font-family: sans-serif; box-shadow: 0 4px 20px rgba(0,0,0,.5); }
+  #qr p { margin: 6px 0 0; color: #111; font-size: 15px; font-weight: bold; }
+  #msg { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); color: #fff; font: bold 32px sans-serif; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity .3s; }
+  #hud { position: fixed; top: 16px; left: 24px; color: #fff; font: bold 38px sans-serif; text-shadow: 0 2px 8px #000; line-height: 1.35; }
+  #clock { position: relative; width: 150px; height: 150px; margin-bottom: 8px; }
+  #clock span { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font: bold 64px sans-serif; color: #fff; text-shadow: 0 2px 8px #000; }
+  #result { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); color: #ffd23f; font: bold 90px sans-serif; text-shadow: 0 4px 16px #000; text-align: center; display: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+  "cannon-es": "https://unpkg.com/cannon-es@0.20.0/dist/cannon-es.js"
+} }
+</script>
+</head>
+<body>
+<div id="msg">GET!</div>
+<div id="hud"><div id="clock"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="rgba(13,22,38,.75)" stroke="rgba(255,255,255,.2)" stroke-width="12"/><circle id="ring" cx="75" cy="75" r="62" fill="none" stroke="#ffd23f" stroke-width="12" stroke-linecap="round" stroke-dasharray="389.56" stroke-dashoffset="0" transform="rotate(-90 75 75)"/></svg><span id="time">30</span></div><div>구슬 <span id="score">0</span>개</div></div>
+<div id="result"></div>
+<div id="qr"><img src="/qr" width="150"><p>폰으로 찍어요</p></div>
+
+<script type="module">
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ===== 장면 =====
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1626);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(0, 9, 34);
+camera.lookAt(0, 9, 0);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(8, 22, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
+sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -4;
+scene.add(sun);
+
+// ===== 기계 크기 =====
+const W = 10, H = 16, D = 6;
+
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(80, 40),
+  new THREE.MeshStandardMaterial({ color: 0x15213a, roughness: 0.5, metalness: 0.3 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -1.2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const blue = new THREE.MeshStandardMaterial({ color: 0x2f62b5, roughness: 0.4, metalness: 0.35 });
+function box(w, h, d, x, y, z, mat = blue) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true; m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  box(0.8, H + 2, 0.8, sx * (W / 2 + 0.6), (H + 2) / 2 - 1.2, sz * (D / 2 + 0.6));
+}
+box(W + 2.4, 0.8, D + 1.8, 0, H + 0.4, 0);
+
+// ===== 투입구 위치 =====
+const BIN = { x: -W / 2 + 1.6, z: D / 2 - 1.3, w: 2.6, d: 2.2, h: 5.5 };
+const GROUND = 1.0;
+
+const BX0 = BIN.x - BIN.w / 2, BX1 = BIN.x + BIN.w / 2;
+const BZ0 = BIN.z - BIN.d / 2, BZ1 = BIN.z + BIN.d / 2;
+const BODY_X0 = -(W + 2.4) / 2, BODY_X1 = (W + 2.4) / 2;
+const BODY_Z0 = -(D + 1.8) / 2, BODY_Z1 = (D + 1.8) / 2;
+box(BX0 - BODY_X0, 2.4, D + 1.8, (BODY_X0 + BX0) / 2, -0.1, 0);
+box(BODY_X1 - BX1, 2.4, D + 1.8, (BX1 + BODY_X1) / 2, -0.1, 0);
+box(BIN.w, 2.4, BZ0 - BODY_Z0, BIN.x, -0.1, (BODY_Z0 + BZ0) / 2);
+box(BIN.w, 0.2, BODY_Z1 - BZ0, BIN.x, -1.2, (BZ0 + BODY_Z1) / 2);
+const yellow = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xffb800, emissiveIntensity: 0.8 });
+box(BIN.w + 0.4, 0.18, 0.18, BIN.x, -1.1, BODY_Z1 + 0.05, yellow);
+box(0.18, 2.3, 0.18, BX0 - 0.1, -0.1, BODY_Z1 + 0.05, yellow);
+box(0.18, 2.3, 0.18, BX1 + 0.1, -0.1, BODY_Z1 + 0.05, yellow);
+box(BIN.w + 0.4, 0.18, 0.18, BIN.x, 1.0, BODY_Z1 + 0.05, yellow);
+
+box(W + 1.2, H, 0.3, 0, H / 2, -D / 2 - 0.6, new THREE.MeshStandardMaterial({ color: 0x1b3566, roughness: 0.8 }));
+
+const glass = new THREE.Mesh(
+  new THREE.BoxGeometry(W + 0.8, H - 1.2, 0.1),
+  new THREE.MeshPhysicalMaterial({ color: 0xcfe2ff, transparent: true, opacity: 0.08, roughness: 0.02, side: THREE.DoubleSide, depthWrite: false })
+);
+glass.position.set(0, 1.1 + (H - 1.2) / 2, D / 2 + 0.6);
+scene.add(glass);
+
+// ===== 간판 =====
+const sc = document.createElement('canvas');
+sc.width = 1024; sc.height = 256;
+const sx = sc.getContext('2d');
+sx.fillStyle = '#244a88'; sx.fillRect(0, 0, 1024, 256);
+sx.strokeStyle = '#9cc4ff'; sx.lineWidth = 10; sx.strokeRect(10, 10, 1004, 236);
+sx.fillStyle = '#ffffff'; sx.font = 'bold 110px "Malgun Gothic", sans-serif';
+sx.textAlign = 'center'; sx.textBaseline = 'middle';
+sx.fillText('BONG25 뽑기 게임', 512, 134);
+const sign = new THREE.Mesh(
+  new THREE.BoxGeometry(W + 2.4, 2.6, 0.5),
+  new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(sc), emissive: 0x112244, emissiveIntensity: 0.6 })
+);
+sign.position.set(0, H + 2.2, D / 2 + 0.5);
+scene.add(sign);
+
+// ===== 레일 =====
+const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced6, roughness: 0.28, metalness: 1 });
+const darkSteel = new THREE.MeshStandardMaterial({ color: 0x6d737d, roughness: 0.4, metalness: 1 });
+const RAIL_Y = H - 0.6;
+
+for (const x of [-W / 2 - 0.1, W / 2 + 0.1]) {
+  const r = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, D + 1.4, 16), steel);
+  r.rotation.x = Math.PI / 2;
+  r.position.set(x, RAIL_Y + 0.5, 0);
+  scene.add(r);
+}
+
+const bridge = new THREE.Group();
+scene.add(bridge);
+for (const dz of [-0.5, 0.5]) {
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, W + 0.6, 16), steel);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.set(0, RAIL_Y, dz);
+  bridge.add(bar);
+}
+for (const sx2 of [-1, 1]) {
+  const end = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 1.6), darkSteel);
+  end.position.set(sx2 * (W / 2 + 0.1), RAIL_Y, 0);
+  end.castShadow = true;
+  bridge.add(end);
+}
+
+const cart = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 1.9), steel);
+cart.castShadow = true;
+scene.add(cart);
+
+// ===== 물리 세계 =====
+const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -30, 0) });
+const ballMat = new CANNON.Material('ball');
+world.addContactMaterial(new CANNON.ContactMaterial(ballMat, ballMat, { friction: 0.2, restitution: 0.35 }));
+function wall(hx, hy, hz, x, y, z) {
+  const b = new CANNON.Body({ mass: 0, material: ballMat });
+  b.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)));
+  b.position.set(x, y, z);
+  world.addBody(b);
+}
+wall((BX0 + W / 2) / 2, 0.5, D / 2, (BX0 - W / 2) / 2, 0.5, 0);
+wall((W / 2 - BX1) / 2, 0.5, D / 2, (BX1 + W / 2) / 2, 0.5, 0);
+wall(BIN.w / 2, 0.5, (BZ0 + D / 2) / 2, BIN.x, 0.5, (BZ0 - D / 2) / 2);
+wall(BIN.w / 2, 0.5, (D / 2 - BZ1) / 2, BIN.x, 0.5, (BZ1 + D / 2) / 2);
+wall(0.5, H, D / 2, -W / 2 - 0.5, H, 0);
+wall(0.5, H, D / 2, W / 2 + 0.5, H, 0);
+wall(W / 2, H, 0.5, 0, H, -D / 2 - 0.5);
+wall(W / 2, H, 0.5, 0, H, D / 2 + 0.5);
+
+wall(0.1, BIN.h / 2, BIN.d / 2, BX0, GROUND + BIN.h / 2, BIN.z);
+wall(0.1, BIN.h / 2, BIN.d / 2, BX1, GROUND + BIN.h / 2, BIN.z);
+wall(BIN.w / 2, BIN.h / 2, 0.1, BIN.x, GROUND + BIN.h / 2, BZ0);
+wall(BIN.w / 2, BIN.h / 2, 0.1, BIN.x, GROUND + BIN.h / 2, BZ1);
+
+const binMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(BIN.w, BIN.h, BIN.d),
+  new THREE.MeshPhysicalMaterial({
+    color: 0xdff0ff, transparent: true, opacity: 0.18,
+    roughness: 0.05, side: THREE.DoubleSide, depthWrite: false
+  })
+);
+binMesh.position.set(BIN.x, GROUND + BIN.h / 2, BIN.z);
+scene.add(binMesh);
+const binEdge = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(BIN.w, BIN.h, BIN.d)),
+  new THREE.LineBasicMaterial({ color: 0xcfe8ff })
+);
+binEdge.position.copy(binMesh.position);
+scene.add(binEdge);
+
+const OUT = { x: BIN.x, y: -0.2, z: BODY_Z1 - 1.0 };
+
+// ===== 유리구슬 =====
+const palette = [0xe85d4a, 0x2fb5a8, 0x3b7dd8, 0xf2a03d, 0x9bd36b, 0xb48cf2, 0xeeeeee];
+const balls = [];
+const R = 0.9;
+const ballGeo = new THREE.SphereGeometry(R, 40, 28);
+function makeBall(x, y, z, i) {
+  const mesh = new THREE.Mesh(
+    ballGeo,
+    new THREE.MeshPhysicalMaterial({
+      color: palette[i % palette.length], roughness: 0.05, metalness: 0.1,
+      clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6,
+      iridescence: 0.5, iridescenceIOR: 1.4
+    })
+  );
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  scene.add(mesh);
+  const body = new CANNON.Body({ mass: 1, material: ballMat, linearDamping: 0.15, angularDamping: 0.15 });
+  body.addShape(new CANNON.Sphere(R));
+  body.position.set(x, y, z);
+  world.addBody(body);
+  const ball = { mesh, body, held: false, dropped: false, gone: false, landedAt: 0 };
+  balls.push(ball);
+  return ball;
+}
+
+function spawnBalls() {
+  for (let i = 0; i < 30; i++) {
+    let bx, bz;
+    do {
+      bx = (Math.random() - 0.5) * (W - 2);
+      bz = (Math.random() - 0.5) * (D - 2);
+    } while (Math.abs(bx - BIN.x) < BIN.w / 2 + 1 && Math.abs(bz - BIN.z) < BIN.d / 2 + 1);
+    makeBall(bx, 2 + Math.random() * 6, bz, i);
+  }
+}
+spawnBalls();
+
+// ===== 집게 =====
+const clawGroup = new THREE.Group();
+scene.add(clawGroup);
+
+const clawBody = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.4, 24), steel);
+clawBody.position.y = -0.3;
+clawBody.castShadow = true;
+clawGroup.add(clawBody);
+
+const clawCap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 0.4, 24), darkSteel);
+clawCap.position.y = 0.6;
+clawGroup.add(clawCap);
+
+const clawHub = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.5, 0.35, 24), darkSteel);
+clawHub.position.y = -1.1;
+clawGroup.add(clawHub);
+
+const fingers = [];
+for (let i = 0; i < 3; i++) {
+  const pivot = new THREE.Group();
+  pivot.position.set(0, 0.2, 0);
+  pivot.rotation.y = (i / 3) * Math.PI * 2;
+  clawGroup.add(pivot);
+
+  const arm = new THREE.Group();
+  arm.position.set(0.6, 0, 0);
+  pivot.add(arm);
+
+  const upper = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.7, 0.3), steel);
+  upper.position.y = -0.85;
+  upper.castShadow = true;
+  arm.add(upper);
+
+  const tipPivot = new THREE.Group();
+  tipPivot.position.set(0, -1.7, 0);
+  arm.add(tipPivot);
+  const tip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.3, 0.3), darkSteel);
+  tip.position.y = -0.6;
+  tip.castShadow = true;
+  tipPivot.add(tip);
+  tipPivot.rotation.z = 0.7;
+
+  fingers.push({ arm, tipPivot });
+}
+
+const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 10), steel);
+scene.add(cable);
+
+// ===== 레이저 (집게 밑으로 쏘는 붉은 빛, 폰 버튼으로 켜고 끔) =====
+const laser = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1, 8), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+const laserDot = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+laser.visible = false; laserDot.visible = false;
+scene.add(laser); scene.add(laserDot);
+let laserOn = false;
+function updateLaser() {
+  const show = laserOn && claw.state === 'idle' && Math.hypot(claw.x - BIN.x, claw.z - BIN.z) > 0.6;
+  laser.visible = show; laserDot.visible = show;
+  if (!show) return;
+  let hitY = GROUND;
+  for (const b of balls) {
+    if (b.held || b.dropped) continue;
+    const dx = b.body.position.x - claw.x, dz = b.body.position.z - claw.z;
+    const d = Math.hypot(dx, dz);
+    if (d < R) { const top = b.body.position.y + Math.sqrt(R * R - d * d); if (top > hitY) hitY = top; }
+  }
+  const startY = claw.y - 1.3;
+  const len = Math.max(0.1, startY - hitY);
+  laser.scale.y = len;
+  laser.position.set(claw.x, hitY + len / 2, claw.z);
+  laserDot.position.set(claw.x, hitY + 0.05, claw.z);
+}
+
+const TOP = H - 3.2;
+const claw = { x: 0, z: 0, y: TOP, dirX: 0, dirZ: 0, state: 'idle', held: null, open: 1 };
+const limitX = W / 2 - 1.2, limitZ = D / 2 - 1.2;
+
+function showMsg(t) {
+  const el = document.getElementById('msg');
+  el.textContent = t;
+  el.style.opacity = 1;
+  setTimeout(() => (el.style.opacity = 0), 1800);
+}
+
+// ===== 게임 규칙: 10초 동안 몇 개 뽑나 =====
+const GAME_SEC = 30;
+const game = { phase: 'ready', score: 0, startAt: 0 };
+const timeEl = document.getElementById('time');
+const ringEl = document.getElementById('ring');
+const RING_LEN = 389.56;
+const scoreEl = document.getElementById('score');
+const resultEl = document.getElementById('result');
+
+const ws = new WebSocket(`ws://${location.host}`);
+function broadcast() {
+  if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'state', phase: game.phase, score: game.score, laser: laserOn }));
+}
+ws.onopen = broadcast;
+
+function startGame() {
+  game.phase = 'playing';
+  game.score = 0;
+  game.startAt = performance.now();
+  scoreEl.textContent = 0;
+  resultEl.style.display = 'none';
+  broadcast();
+}
+
+function endGame() {
+  game.phase = 'over';
+  claw.dirX = 0; claw.dirZ = 0;
+  timeEl.textContent = 0;
+  ringEl.style.strokeDashoffset = RING_LEN;
+  resultEl.innerHTML = '끝!<br>' + game.score + '개';
+  resultEl.style.display = 'block';
+  broadcast();
+}
+
+function resetGame() {
+  for (const b of balls) { scene.remove(b.mesh); world.removeBody(b.body); }
+  balls.length = 0;
+  spawnBalls();
+  claw.held = null;
+  claw.state = 'idle';
+  claw.x = 0; claw.z = 0; claw.y = TOP;
+  claw.dirX = 0; claw.dirZ = 0; claw.open = 1;
+  game.phase = 'ready';
+  game.score = 0;
+  timeEl.textContent = GAME_SEC;
+  ringEl.style.strokeDashoffset = 0;
+  ringEl.style.stroke = '#ffd23f';
+  scoreEl.textContent = 0;
+  resultEl.style.display = 'none';
+  broadcast();
+}
+
+// ===== 폰에서 오는 신호 =====
+ws.onmessage = (e) => {
+  const msg = JSON.parse(e.data);
+  if (msg.type === 'hello') { broadcast(); return; }
+  if (msg.type === 'start') { if (game.phase === 'ready') startGame(); return; }
+  if (msg.type === 'reset') { resetGame(); return; }
+  if (msg.type === 'laser') { laserOn = !laserOn; broadcast(); return; }
+  if (game.phase !== 'playing') return;
+  if (claw.state !== 'idle') return;
+  if (msg.type === 'move') { claw.dirX = msg.dir; }
+  if (msg.type === 'moveZ') { claw.dirZ = msg.dir; }
+  if (msg.type === 'grab') { claw.dirX = 0; claw.dirZ = 0; claw.state = 'down'; }
+};
+
+// ===== 집게 동작 =====
+const dt = 1 / 60;
+function updateClaw() {
+  if (claw.state === 'idle') {
+    claw.x = Math.max(-limitX, Math.min(limitX, claw.x + claw.dirX * 0.12));
+    claw.z = Math.max(-limitZ, Math.min(limitZ, claw.z + claw.dirZ * 0.08));
+    claw.open = Math.min(1, claw.open + 0.05);
+  } else if (claw.state === 'down') {
+    claw.y -= 0.12;
+    let touch = false;
+    for (const b of balls) {
+      if (b.held || b.dropped) continue;
+      const dx = b.body.position.x - claw.x;
+      const dz = b.body.position.z - claw.z;
+      const dy = b.body.position.y - (claw.y - 2.4);
+      if (Math.hypot(dx, dz) < 0.9 && Math.abs(dy) < 0.8) { touch = true; break; }
+    }
+    if (touch || claw.y <= 3.5) claw.state = 'close';
+  } else if (claw.state === 'close') {
+    claw.open -= 0.05;
+    if (claw.open <= 0.1) {
+      claw.open = 0.1;
+      let best = null, bestD = 999;
+      for (const b of balls) {
+        if (b.held || b.dropped) continue;
+        const dx = b.body.position.x - claw.x;
+        const dz = b.body.position.z - claw.z;
+        const dy = b.body.position.y - (claw.y - 2.4);
+        const d = Math.hypot(dx, dz, dy);
+        if (d < 1.3 && d < bestD) { best = b; bestD = d; }
+      }
+      if (best && (bestD <= 0.4 || Math.random() < 0.5)) { best.held = true; claw.held = best; }
+      claw.state = 'up';
+    }
+  } else if (claw.state === 'up') {
+    claw.y += 0.14;
+    if (claw.y >= TOP) { claw.y = TOP; claw.state = 'return'; }
+  } else if (claw.state === 'return') {
+    const tx = BIN.x, tz = BIN.z;
+    claw.x += Math.sign(tx - claw.x) * Math.min(0.15, Math.abs(tx - claw.x));
+    claw.z += Math.sign(tz - claw.z) * Math.min(0.15, Math.abs(tz - claw.z));
+    if (Math.abs(claw.x - tx) < 0.05 && Math.abs(claw.z - tz) < 0.05) claw.state = 'drop';
+  } else if (claw.state === 'drop') {
+    claw.open += 0.08;
+    if (claw.open >= 1) {
+      if (claw.held) {
+        claw.held.held = false;
+        claw.held.dropped = true;
+        claw.held.body.position.set(BIN.x, claw.y - 2.4, BIN.z);
+        claw.held.body.velocity.set(0, 0, 0);
+        claw.held = null;
+      } else {
+        showMsg('아쉽다...');
+      }
+      claw.state = 'idle';
+    }
+  }
+
+  bridge.position.z = claw.z;
+  cart.position.set(claw.x, RAIL_Y, claw.z);
+
+  clawGroup.position.set(claw.x, claw.y, claw.z);
+  for (const f of fingers) {
+    f.arm.rotation.z = 0.15 + 0.5 * claw.open;
+    f.tipPivot.rotation.z = -0.9 - 0.3 * (1 - claw.open);
+  }
+
+  const cableTop = RAIL_Y - 0.45;
+  const cableBottom = claw.y + 0.8;
+  const len = Math.max(0.1, cableTop - cableBottom);
+  cable.scale.y = len;
+  cable.position.set(claw.x, cableBottom + len / 2, claw.z);
+
+  if (claw.held) {
+    const b = claw.held.body;
+    b.position.set(claw.x, claw.y - 2.4, claw.z);
+    b.velocity.set(0, 0, 0);
+  }
+}
+
+// 놓은 구슬: 구멍으로 떨어져 꺼내는 칸에 멈춘다. 게임 중일 때만 점수가 오른다.
+function updateDropped() {
+  for (const b of balls) {
+    if (!b.dropped || b.gone) continue;
+    const p = b.body.position;
+
+    if (!b.noFloor) {
+      b.body.collisionFilterMask = 0;
+      b.noFloor = true;
+    }
+
+    if (!b.landedAt && p.y < OUT.y) {
+      b.landedAt = performance.now();
+      b.body.velocity.set(0, 0, 0);
+      b.body.position.set(OUT.x, OUT.y, OUT.z);
+      b.body.type = CANNON.Body.STATIC;
+      b.body.updateMassProperties();
+      showMsg('GET!');
+      if (game.phase !== 'ready') {
+        game.score++; if (game.phase === 'over') resultEl.innerHTML = '끝!<br>' + game.score + '개';
+        scoreEl.textContent = game.score;
+        broadcast();
+      }
+    }
+
+    if (b.landedAt && performance.now() - b.landedAt > 2000) {
+      b.gone = true;
+      scene.remove(b.mesh);
+      world.removeBody(b.body);
+    }
+  }
+  for (let i = balls.length - 1; i >= 0; i--) {
+    if (balls[i].gone) balls.splice(i, 1);
+  }
+}
+
+function updateTimer() {
+  if (game.phase !== 'playing') return;
+  const left = GAME_SEC - (performance.now() - game.startAt) / 1000;
+  if (left <= 0) { endGame(); return; }
+  timeEl.textContent = Math.ceil(left);
+  ringEl.style.strokeDashoffset = RING_LEN * (1 - left / GAME_SEC);
+  ringEl.style.stroke = left <= 5 ? '#ff4a4a' : '#ffd23f';
+}
+
+function loop() {
+  world.step(dt);
+  updateClaw();
+  updateLaser();
+  updateDropped();
+  updateTimer();
+
+  for (const b of balls) {
+    b.mesh.position.copy(b.body.position);
+    b.mesh.quaternion.copy(b.body.quaternion);
+  }
+  const t = performance.now() / 5000;
+  camera.position.x = Math.sin(t) * 1.2;
+  camera.lookAt(0, 9, 0);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
