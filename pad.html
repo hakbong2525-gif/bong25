@@ -37,7 +37,7 @@
 <button id="grab">잡기!</button>
 
 <script>
-const ws = new WebSocket(`ws://${location.host}`);
+const ws = new WebSocket(${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host});
 const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 
 // ===== 시작 / 다시 하기 버튼 =====
