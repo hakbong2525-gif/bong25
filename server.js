@@ -1,6 +1,6 @@
 const express = require('express');
 const http = require('http');
-const os = require('os');
+const path = require('path');
 const { WebSocketServer } = require('ws');
 const QRCode = require('qrcode');
 
@@ -8,23 +8,16 @@ const app = express();
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
-app.use(express.static('public'));
+// 파일이 폴더 없이 올라가 있으니 이 폴더 자체를 내준다
+app.use(express.static(__dirname));
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'game.html')));
 
-// 내 컴퓨터의 와이파이 주소 찾기
-function getIP() {
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const n of list) {
-      if (n.family === 'IPv4' && !n.internal) return n.address;
-    }
-  }
-  return 'localhost';
-}
-const PORT = 3000;
-const IP = getIP();
+const PORT = process.env.PORT || 3000;
 
-// 게임 화면에 보여줄 QR 이미지
+// 게임 화면에 보여줄 QR 이미지 (접속한 주소 기준으로 만든다)
 app.get('/qr', async (req, res) => {
-  const url = `http://${IP}:${PORT}/pad.html`;
+  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  const url = `${proto}://${req.get('host')}/pad.html`;
   res.type('png');
   res.send(await QRCode.toBuffer(url, { width: 300 }));
 });
@@ -39,6 +32,5 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`게임 화면: http://localhost:${PORT}/game.html`);
-  console.log(`폰 조종기: http://${IP}:${PORT}/pad.html`);
+  console.log(`서버 시작: 포트 ${PORT}`);
 });
