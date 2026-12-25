@@ -142,7 +142,9 @@ function flyToSlot(k, x, y, size) {
 
 // ===== 풍선 =====
 const COLORS = ['#ff5f7e', '#ffb347', '#ffd93d', '#6bcb77', '#4d96ff', '#9b72e8', '#ff8fd0', '#3cc8c8'];
-const BALLOON_N = 11;
+const BALLOON_N = 12;
+const SPAWN_EVERY = 1.1;   // 몇 초마다 새 풍선이 올라오나
+let spawnT = 0;
 const balloons = [];
 function makeBalloon(fromBottom) {
   const b = {
@@ -150,7 +152,7 @@ function makeBalloon(fromBottom) {
     color: COLORS[Math.floor(Math.random() * COLORS.length)],
     size: rnd(0.85, 1.2),
     x: rnd(0.08, 0.92),
-    y: fromBottom ? rnd(1.05, 1.6) : rnd(0.25, 1.3),
+    y: fromBottom ? rnd(1.02, 1.12) : rnd(0.15, 1.1),
     speed: rnd(0.05, 0.1),
     sway: rnd(0.01, 0.025), ph: rnd(0, 6), phs: rnd(1, 2)
   };
@@ -200,7 +202,6 @@ function popBalloon(i) {
   game.score++;
   broadcast();
   buzz('pop');
-  setTimeout(() => { if (balloons.length < BALLOON_N) makeBalloon(true); }, 900);
 }
 
 function landDart(d) {
@@ -330,9 +331,12 @@ function updateBalloons(dt) {
     const b = balloons[i];
     b.y -= b.speed * boost * dt;
     b.ph += b.phs * dt;
-    if (b.y < -0.15) { balloons.splice(i, 1); makeBalloon(true); }
+    if (b.y < -0.15) balloons.splice(i, 1);
   }
-  while (balloons.length < BALLOON_N - 2) makeBalloon(true);
+  // 아래에서 끊이지 않게 하나씩 올라온다
+  spawnT -= dt * boost;
+  if (spawnT <= 0) { spawnT = SPAWN_EVERY * rnd(0.7, 1.3); if (balloons.length < BALLOON_N + 3) makeBalloon(true); }
+  if (balloons.length < 5) makeBalloon(true);
 }
 function updateDarts(dt) {
   reloadT = Math.max(0, reloadT - dt);
