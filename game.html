@@ -33,7 +33,7 @@
 </head>
 <body>
 <div id="msg">GET!</div>
-<div id="hud"><div id="clock"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="rgba(13,22,38,.75)" stroke="rgba(255,255,255,.2)" stroke-width="12"/><circle id="ring" cx="75" cy="75" r="62" fill="none" stroke="#ffd23f" stroke-width="12" stroke-linecap="round" stroke-dasharray="389.56" stroke-dashoffset="0" transform="rotate(-90 75 75)"/></svg><span id="time">30</span></div><div class="row"><div>구슬 <span id="score">0</span>개</div><div id="collect"></div></div></div>
+<div id="hud"><div id="clock"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="rgba(13,22,38,.75)" stroke="rgba(255,255,255,.2)" stroke-width="12"/><circle id="ring" cx="75" cy="75" r="62" fill="none" stroke="#ffd23f" stroke-width="12" stroke-linecap="round" stroke-dasharray="389.56" stroke-dashoffset="0" transform="rotate(-90 75 75)"/></svg><span id="time">60</span></div><div class="row"><div>구슬 <span id="score">0</span>개</div><div id="collect"></div></div></div>
 <div id="result"></div>
 <div id="qr"><img src="/qr" width="150"><p>폰으로 찍어요</p></div>
 
@@ -451,8 +451,8 @@ function showMsg(t) {
   setTimeout(() => (el.style.opacity = 0), 1800);
 }
 
-// ===== 게임 규칙: 10초 동안 몇 개 뽑나 =====
-const GAME_SEC = 30;
+// ===== 게임 규칙: 1분(60초) 동안 몇 개 뽑나 =====
+const GAME_SEC = 60;
 const game = { phase: 'ready', score: 0, startAt: 0 };
 const timeEl = document.getElementById('time');
 const ringEl = document.getElementById('ring');
