@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>풍선 다트 조종기</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(160deg, #7fc8f0, #3d6fc4); font-family: sans-serif; }
+  #hint { position: fixed; top: 10px; width: 100%; text-align: center; color: #eef7ff; font-size: 15px; }
+
+  #go { position: fixed; top: 9vh; left: 50%; transform: translateX(-50%); min-width: 40vmin; padding: 2.5vmin 5vmin;
+        border-radius: 999px; border: 4px solid #fff3b0; background: linear-gradient(#ffd23f, #f29d00);
+        color: #3a2500; font-size: 5.5vmin; font-weight: bold; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
+  #go:disabled { background: rgba(20, 40, 90, .45); border-color: rgba(255,255,255,.25); color: #fff; }
+  #vib { position: fixed; top: 9vh; right: 4vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #e3f2ff; background: rgba(20, 40, 90, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
+  #vib.on { background: #ff5f7e; border-color: #ffd6df; box-shadow: 0 0 14px rgba(255,95,126,.8); }
+
+  #base { position: fixed; left: 8vw; bottom: 10vh; width: 40vmin; height: 40vmin; border-radius: 50%;
+          background: rgba(20, 40, 90, .4); border: 4px solid rgba(255,255,255,.35); }
+  #stick { position: absolute; left: 50%; top: 50%; width: 50%; height: 50%; margin: -25% 0 0 -25%;
+           border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff9db0, #e0304f);
+           box-shadow: 0 6px 14px rgba(0,0,0,.45); border: 3px solid #fff; }
+
+  #throw { position: fixed; right: 9vw; bottom: 12vh; width: 34vmin; height: 34vmin; border-radius: 50%;
+           border: 6px solid #fff3b0; background: radial-gradient(circle at 35% 30%, #ffd23f, #f08a00);
+           color: #3a2500; font-size: 6.5vmin; font-weight: bold; box-shadow: 0 8px 18px rgba(0,0,0,.4); }
+  #throw.down { transform: scale(.93); filter: brightness(1.15); }
+  #throw.off { filter: grayscale(.7) brightness(.85); }
+</style>
+</head>
+<body>
+<div id="hint">폰을 가로로 눕혀서 쓰세요 · 조이스틱으로 과녁 옮기기 · 던지기로 풍선 터뜨리기</div>
+<button id="go">시작!</button>
+<button id="vib">진동 켬</button>
+<div id="base"><div id="stick"></div></div>
+<button id="throw">던지기!</button>
+
+<script>
+const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+// ===== 시작 / 다시 하기 =====
+const go = document.getElementById('go');
+const throwBtn = document.getElementById('throw');
+let phase = 'ready', score = 0;
+function render() {
+  if (phase === 'ready') { go.textContent = '시작!'; go.disabled = false; }
+  else if (phase === 'playing') { go.textContent = `동물 ${score}마리`; go.disabled = true; }
+  else { go.textContent = `끝! ${score}마리 · 다시 하기`; go.disabled = false; }
+  throwBtn.classList.toggle('off', phase !== 'playing');
+}
+go.addEventListener('pointerdown', () => {
+  if (phase === 'ready') send({ type: 'd-start' });
+  else if (phase === 'over') send({ type: 'd-reset' });
+});
+
+// ===== 진동 (안드로이드 폰에서 돼요, 아이폰은 웹 진동이 없어요) =====
+const vib = document.getElementById('vib');
+const canVibrate = typeof navigator.vibrate === 'function';
+let vibOn = canVibrate && localStorage.getItem('dartVib') !== 'off';
+const BUZZ = { throw: [25], pop: [60, 40, 120], miss: [15] };
+const vibrate = (p) => { if (vibOn) { try { navigator.vibrate(p); } catch (e) {} } };
+function renderVib() {
+  if (!canVibrate) { vib.textContent = '진동 안 됨'; vib.disabled = true; return; }
+  vib.textContent = vibOn ? '진동 켬' : '진동 끔';
+  vib.classList.toggle('on', vibOn);
+}
+vib.addEventListener('pointerdown', () => {
+  vibOn = !vibOn;
+  localStorage.setItem('dartVib', vibOn ? 'on' : 'off');
+  if (vibOn) navigator.vibrate(60); else navigator.vibrate(0);
+  renderVib();
+});
+renderVib();
+
+// ===== 조이스틱 (기울인 만큼 과녁이 빠르게 움직여요) =====
+const base = document.getElementById('base');
+const stick = document.getElementById('stick');
+let activeId = null, lastX = 0, lastY = 0, lastSend = 0, pending = null;
+function sendAim(x, y, force) {
+  const now = performance.now();
+  if (!force && now - lastSend < 50) { pending = [x, y]; return; }
+  pending = null; lastSend = now;
+  if (x === lastX && y === lastY && !force) return;
+  lastX = x; lastY = y;
+  send({ type: 'd-aim', x, y });
+}
+setInterval(() => { if (pending) sendAim(pending[0], pending[1], false); }, 50);
+function setStick(clientX, clientY) {
+  const r = base.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const max = r.width / 2 - r.width * 0.1;
+  let dx = clientX - cx, dy = clientY - cy;
+  const len = Math.hypot(dx, dy);
+  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+  stick.style.transform = `translate(${dx}px, ${dy}px)`;
+  const dead = 0.15;
+  let x = dx / max, y = dy / max;
+  if (Math.hypot(x, y) < dead) { x = 0; y = 0; }
+  sendAim(+x.toFixed(2), +y.toFixed(2), false);
+}
+function release() {
+  activeId = null;
+  stick.style.transform = 'translate(0, 0)';
+  sendAim(0, 0, true);
+}
+base.addEventListener('pointerdown', (e) => { activeId = e.pointerId; base.setPointerCapture(e.pointerId); setStick(e.clientX, e.clientY); });
+base.addEventListener('pointermove', (e) => { if (e.pointerId === activeId) setStick(e.clientX, e.clientY); });
+base.addEventListener('pointerup', (e) => { if (e.pointerId === activeId) release(); });
+base.addEventListener('pointercancel', (e) => { if (e.pointerId === activeId) release(); });
+
+// ===== 던지기 =====
+throwBtn.addEventListener('pointerdown', () => {
+  throwBtn.classList.add('down');
+  send({ type: 'd-throw' });
+});
+const up = () => throwBtn.classList.remove('down');
+throwBtn.addEventListener('pointerup', up);
+throwBtn.addEventListener('pointercancel', up);
+addEventListener('contextmenu', (e) => e.preventDefault());
+
+ws.onopen = () => send({ type: 'd-hello' });
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.type === 'd-state') { phase = m.phase; score = m.score; render(); }
+  if (m.type === 'd-buzz' && BUZZ[m.kind]) vibrate(BUZZ[m.kind]);
+};
+render();
+</script>
+</body>
+</html>
