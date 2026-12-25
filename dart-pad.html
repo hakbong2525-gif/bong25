@@ -6,35 +6,43 @@
 <title>풍선 다트 조종기</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(160deg, #7fc8f0, #3d6fc4); font-family: sans-serif; }
-  #hint { position: fixed; top: 10px; width: 100%; text-align: center; color: #eef7ff; font-size: 15px; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(160deg, #8fd3e0, #3f8fb0); font-family: sans-serif; }
+  #hint { position: fixed; top: 10px; width: 100%; text-align: center; color: #f0fbff; font-size: 15px; }
 
   #go { position: fixed; top: 9vh; left: 50%; transform: translateX(-50%); min-width: 40vmin; padding: 2.5vmin 5vmin;
         border-radius: 999px; border: 4px solid #fff3b0; background: linear-gradient(#ffd23f, #f29d00);
-        color: #3a2500; font-size: 5.5vmin; font-weight: bold; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
-  #go:disabled { background: rgba(20, 40, 90, .45); border-color: rgba(255,255,255,.25); color: #fff; }
-  #vib { position: fixed; top: 9vh; right: 4vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #e3f2ff; background: rgba(20, 40, 90, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
+        color: #3a2500; font-size: 5.5vmin; font-weight: bold; box-shadow: 0 6px 14px rgba(0,0,0,.35); }
+  #go:disabled { background: rgba(20, 60, 90, .45); border-color: rgba(255,255,255,.25); color: #fff; }
+  #vib { position: fixed; top: 9vh; right: 4vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #e3f6ff; background: rgba(20, 60, 90, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
   #vib.on { background: #ff5f7e; border-color: #ffd6df; box-shadow: 0 0 14px rgba(255,95,126,.8); }
+  #swap { position: fixed; top: 9vh; left: 4vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #e3f6ff; background: rgba(20, 60, 90, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
+  #swap.down { background: #48a8fb; }
 
-  #base { position: fixed; left: 8vw; bottom: 10vh; width: 40vmin; height: 40vmin; border-radius: 50%;
-          background: rgba(20, 40, 90, .4); border: 4px solid rgba(255,255,255,.35); }
-  #stick { position: absolute; left: 50%; top: 50%; width: 50%; height: 50%; margin: -25% 0 0 -25%;
-           border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff9db0, #e0304f);
-           box-shadow: 0 6px 14px rgba(0,0,0,.45); border: 3px solid #fff; }
+  /* 왼쪽: 쏘기 */
+  #fire { position: fixed; left: 8vw; bottom: 11vh; width: 38vmin; height: 38vmin; border-radius: 50%;
+          border: 6px solid #fff3b0; background: radial-gradient(circle at 35% 30%, #ffd23f, #f08a00);
+          color: #3a2500; font-size: 7vmin; font-weight: bold; box-shadow: 0 8px 18px rgba(0,0,0,.35); }
+  #fire.down { transform: scale(.92); filter: brightness(1.15); }
+  #fire.off { filter: grayscale(.7) brightness(.85); }
 
-  #throw { position: fixed; right: 9vw; bottom: 12vh; width: 34vmin; height: 34vmin; border-radius: 50%;
-           border: 6px solid #fff3b0; background: radial-gradient(circle at 35% 30%, #ffd23f, #f08a00);
-           color: #3a2500; font-size: 6.5vmin; font-weight: bold; box-shadow: 0 8px 18px rgba(0,0,0,.4); }
-  #throw.down { transform: scale(.93); filter: brightness(1.15); }
-  #throw.off { filter: grayscale(.7) brightness(.85); }
+  /* 오른쪽: 각도 조절 (손가락을 놓아도 그 각도에 머문다) */
+  #angle { position: fixed; right: 6vw; bottom: 12vh; width: 46vw; height: 30vmin; }
+  #alabel { position: absolute; top: -7vmin; width: 100%; text-align: center; color: #fff; font-size: 4.2vmin; font-weight: bold; }
+  #track { position: absolute; left: 0; right: 0; top: 50%; height: 9vmin; margin-top: -4.5vmin; border-radius: 999px;
+           background: rgba(20, 60, 90, .4); border: 4px solid rgba(255,255,255,.4); }
+  #track:before { content: ''; position: absolute; left: 50%; top: 15%; bottom: 15%; width: 3px; margin-left: -1.5px; background: rgba(255,255,255,.5); }
+  #knob { position: absolute; top: 50%; left: 50%; width: 20vmin; height: 20vmin; margin: -10vmin 0 0 -10vmin; border-radius: 50%;
+          background: radial-gradient(circle at 35% 30%, #7fe3d4, #1a9a8f); border: 4px solid #fff; box-shadow: 0 6px 14px rgba(0,0,0,.35);
+          display: flex; align-items: center; justify-content: center; color: #fff; font-size: 6vmin; font-weight: bold; }
 </style>
 </head>
 <body>
-<div id="hint">폰을 가로로 눕혀서 쓰세요 · 조이스틱으로 과녁 옮기기 · 던지기로 풍선 터뜨리기</div>
+<div id="hint">폰을 가로로 눕혀서 쓰세요 · 왼쪽은 쏘기, 오른쪽은 총 각도</div>
 <button id="go">시작!</button>
+<button id="swap">방울 바꾸기</button>
 <button id="vib">진동 켬</button>
-<div id="base"><div id="stick"></div></div>
-<button id="throw">던지기!</button>
+<button id="fire" class="big">쏘기!</button>
+<div id="angle"><div id="alabel">◀ 각도 ▶</div><div id="track"></div><div id="knob">⇧</div></div>
 
 <script>
 const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
@@ -42,13 +50,13 @@ const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 
 // ===== 시작 / 다시 하기 =====
 const go = document.getElementById('go');
-const throwBtn = document.getElementById('throw');
-let phase = 'ready', score = 0;
+const fireBtn = document.getElementById('fire');
+let phase = 'ready', score = 0, book = 0;
 function render() {
   if (phase === 'ready') { go.textContent = '시작!'; go.disabled = false; }
-  else if (phase === 'playing') { go.textContent = `동물 ${score}마리`; go.disabled = true; }
+  else if (phase === 'playing') { go.textContent = `동물 ${score}마리 · 도감 ${book}/12`; go.disabled = true; }
   else { go.textContent = `끝! ${score}마리 · 다시 하기`; go.disabled = false; }
-  throwBtn.classList.toggle('off', phase !== 'playing');
+  fireBtn.classList.toggle('off', phase !== 'playing');
 }
 go.addEventListener('pointerdown', () => {
   if (phase === 'ready') send({ type: 'd-start' });
@@ -59,7 +67,7 @@ go.addEventListener('pointerdown', () => {
 const vib = document.getElementById('vib');
 const canVibrate = typeof navigator.vibrate === 'function';
 let vibOn = canVibrate && localStorage.getItem('dartVib') !== 'off';
-const BUZZ = { throw: [25], pop: [60, 40, 120], miss: [15] };
+const BUZZ = { shot: [40], pop: [60, 40, 90], fresh: [80, 50, 160], bomb: [300, 80, 300], clear: [200, 100, 200, 100, 400] };
 const vibrate = (p) => { if (vibOn) { try { navigator.vibrate(p); } catch (e) {} } };
 function renderVib() {
   if (!canVibrate) { vib.textContent = '진동 안 됨'; vib.disabled = true; return; }
@@ -74,56 +82,57 @@ vib.addEventListener('pointerdown', () => {
 });
 renderVib();
 
-// ===== 조이스틱 (기울인 만큼 과녁이 빠르게 움직여요) =====
-const base = document.getElementById('base');
-const stick = document.getElementById('stick');
-let activeId = null, lastX = 0, lastY = 0, lastSend = 0, pending = null;
-function sendAim(x, y, force) {
-  const now = performance.now();
-  if (!force && now - lastSend < 50) { pending = [x, y]; return; }
-  pending = null; lastSend = now;
-  if (x === lastX && y === lastY && !force) return;
-  lastX = x; lastY = y;
-  send({ type: 'd-aim', x, y });
-}
-setInterval(() => { if (pending) sendAim(pending[0], pending[1], false); }, 50);
-function setStick(clientX, clientY) {
-  const r = base.getBoundingClientRect();
-  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-  const max = r.width / 2 - r.width * 0.1;
-  let dx = clientX - cx, dy = clientY - cy;
-  const len = Math.hypot(dx, dy);
-  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
-  stick.style.transform = `translate(${dx}px, ${dy}px)`;
-  const dead = 0.15;
-  let x = dx / max, y = dy / max;
-  if (Math.hypot(x, y) < dead) { x = 0; y = 0; }
-  sendAim(+x.toFixed(2), +y.toFixed(2), false);
-}
-function release() {
-  activeId = null;
-  stick.style.transform = 'translate(0, 0)';
-  sendAim(0, 0, true);
-}
-base.addEventListener('pointerdown', (e) => { activeId = e.pointerId; base.setPointerCapture(e.pointerId); setStick(e.clientX, e.clientY); });
-base.addEventListener('pointermove', (e) => { if (e.pointerId === activeId) setStick(e.clientX, e.clientY); });
-base.addEventListener('pointerup', (e) => { if (e.pointerId === activeId) release(); });
-base.addEventListener('pointercancel', (e) => { if (e.pointerId === activeId) release(); });
-
-// ===== 던지기 =====
-throwBtn.addEventListener('pointerdown', () => {
-  throwBtn.classList.add('down');
-  send({ type: 'd-throw' });
+// ===== 왼쪽: 쏘기 (총이 실제로 쏠 때마다 게임이 신호를 보내 폰이 떨려요) =====
+fireBtn.addEventListener('pointerdown', () => {
+  fireBtn.classList.add('down');
+  send({ type: 'd-fire' });
 });
-const up = () => throwBtn.classList.remove('down');
-throwBtn.addEventListener('pointerup', up);
-throwBtn.addEventListener('pointercancel', up);
+const up = () => fireBtn.classList.remove('down');
+fireBtn.addEventListener('pointerup', up);
+fireBtn.addEventListener('pointercancel', up);
+
+const swapBtn = document.getElementById('swap');
+swapBtn.addEventListener('pointerdown', () => { swapBtn.classList.add('down'); send({ type: 'd-swap' }); });
+swapBtn.addEventListener('pointerup', () => swapBtn.classList.remove('down'));
+swapBtn.addEventListener('pointercancel', () => swapBtn.classList.remove('down'));
+
+// ===== 오른쪽: 각도 (가운데가 똑바로 위, 끝까지 밀면 약 72도) =====
+const box = document.getElementById('angle');
+const knob = document.getElementById('knob');
+let activeId = null, angle = 0, lastSent = null, lastT = 0, pending = false;
+function sendAngle(force) {
+  const t = performance.now();
+  if (!force && t - lastT < 40) { pending = true; return; }
+  pending = false; lastT = t;
+  if (lastSent === angle && !force) return;
+  lastSent = angle;
+  send({ type: 'd-angle', a: angle });
+}
+setInterval(() => { if (pending) sendAngle(false); }, 40);
+function setFrom(clientX) {
+  const r = box.getBoundingClientRect();
+  const half = r.width / 2 - knob.offsetWidth * 0.35;
+  let v = (clientX - (r.left + r.width / 2)) / half;
+  v = Math.max(-1, Math.min(1, v));
+  if (Math.abs(v) < 0.06) v = 0;                    // 가운데 근처는 똑바로 위
+  angle = +v.toFixed(2);
+  knob.style.transform = `translateX(${angle * half}px)`;
+  knob.textContent = angle < -0.05 ? '⇖' : angle > 0.05 ? '⇗' : '⇧';
+  sendAngle(false);
+}
+box.addEventListener('pointerdown', (e) => { activeId = e.pointerId; box.setPointerCapture(e.pointerId); setFrom(e.clientX); });
+box.addEventListener('pointermove', (e) => { if (e.pointerId === activeId) setFrom(e.clientX); });
+const release = (e) => { if (e.pointerId === activeId) { activeId = null; sendAngle(true); } };
+box.addEventListener('pointerup', release);
+box.addEventListener('pointercancel', release);
+// 두 번 톡 누르면 똑바로 위로
+box.addEventListener('dblclick', () => { angle = 0; knob.style.transform = 'translateX(0)'; knob.textContent = '⇧'; sendAngle(true); });
 addEventListener('contextmenu', (e) => e.preventDefault());
 
-ws.onopen = () => send({ type: 'd-hello' });
+ws.onopen = () => { send({ type: 'd-hello' }); sendAngle(true); };
 ws.onmessage = (e) => {
   const m = JSON.parse(e.data);
-  if (m.type === 'd-state') { phase = m.phase; score = m.score; render(); }
+  if (m.type === 'd-state') { phase = m.phase; score = m.score; book = m.book || 0; render(); }
   if (m.type === 'd-buzz' && BUZZ[m.kind]) vibrate(BUZZ[m.kind]);
 };
 render();
