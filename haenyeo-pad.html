@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>해녀 조종기</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(160deg, #3fc9b4, #146f8f); font-family: sans-serif; }
+  #hint { position: fixed; top: 10px; width: 100%; text-align: center; color: #e4fff8; font-size: 15px; }
+  #go { position: fixed; top: 9vh; left: 50%; transform: translateX(-50%); min-width: 40vmin; padding: 2.5vmin 5vmin;
+        border-radius: 999px; border: 4px solid #fff3b0; background: linear-gradient(#ffd23f, #f29d00);
+        color: #3a2500; font-size: 5.5vmin; font-weight: bold; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
+  #go:disabled { background: rgba(10, 40, 60, .45); border-color: rgba(255,255,255,.25); color: #fff; }
+  .top { position: fixed; top: 9vh; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #d6f6ff; background: rgba(10, 40, 60, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
+  .top.on { background: #ff8a3d; border-color: #ffe0c2; box-shadow: 0 0 14px rgba(255,138,61,.8); }
+  #vib { right: 4vw; }
+  #snd { left: 4vw; }
+
+  #breath { position: fixed; left: 50%; bottom: 12vh; transform: translateX(-50%); width: 30vw; text-align: center; color: #fff; font-weight: bold; font-size: 3.8vmin; }
+  #bbar { height: 4vmin; margin-top: 1.2vmin; border-radius: 999px; background: rgba(10,40,60,.45); border: 2px solid rgba(255,255,255,.5); overflow: hidden; }
+  #bfill { height: 100%; width: 100%; background: linear-gradient(90deg, #7fe0d0, #c8fff4); }
+  #bfill.low { background: linear-gradient(90deg, #ff6b5a, #ffa38c); animation: lowpulse .35s infinite alternate; }
+  @keyframes lowpulse { from { opacity: 1; } to { opacity: .5; } }
+  #carry { margin-top: 1.5vmin; font-size: 3.4vmin; opacity: .95; }
+
+  #stick { position: fixed; left: 7vw; bottom: 8vh; width: 42vmin; height: 42vmin; border-radius: 50%; background: rgba(10,40,60,.35); border: 4px solid rgba(255,255,255,.55); }
+  #knob { position: absolute; left: 50%; top: 50%; width: 18vmin; height: 18vmin; margin: -9vmin 0 0 -9vmin; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #bfeee6); box-shadow: 0 4px 10px rgba(0,0,0,.35); }
+  #stick small { position: absolute; width: 100%; top: -6vmin; text-align: center; color: #fff; font-size: 3.4vmin; }
+  #grab { position: fixed; right: 9vw; bottom: 10vh; width: 36vmin; height: 36vmin; border-radius: 50%; border: 6px solid #ffe7c2; background: radial-gradient(circle at 35% 30%, #ffb15c, #e0761a); color: #fff; font-size: 7vmin; font-weight: bold; box-shadow: 0 8px 18px rgba(0,0,0,.4); }
+  #grab small { display: block; font-size: 3.2vmin; font-weight: normal; margin-top: 1vmin; }
+  #grab.down { transform: scale(.93); filter: brightness(1.2); }
+  #grab.off { filter: grayscale(.7) brightness(.8); }
+</style>
+</head>
+<body>
+<div id="hint">폰을 가로로 눕혀서 쓰세요 · 왼쪽으로 헤엄, 오른쪽으로 따기 · 숨이 떨어지기 전에 위로!</div>
+<button id="snd" class="top">소리 켜기</button>
+<button id="go">시작!</button>
+<button id="vib" class="top">진동 켬</button>
+<div id="stick"><small>헤엄치기</small><div id="knob"></div></div>
+<div id="breath">숨<div id="bbar"><div id="bfill"></div></div><div id="carry">망사리 0/3</div></div>
+<button id="grab">따기<small>가까이 가서 누르기</small></button>
+
+<script>
+const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+// ===== 시작 / 다시 하기 =====
+const go = document.getElementById('go');
+const grabBtn = document.getElementById('grab');
+let phase = 'select', score = 0;
+function render() {
+  if (phase === 'select') { go.textContent = '시작!'; go.disabled = false; }
+  else if (phase === 'playing') { go.textContent = `${score}점`; go.disabled = true; }
+  else { go.textContent = `끝! ${score}점 · 다시 하기`; go.disabled = false; }
+  grabBtn.classList.toggle('off', phase !== 'playing');
+}
+go.addEventListener('pointerdown', () => {
+  unlock();
+  if (phase === 'select') send({ type: 'h-start' });
+  else if (phase === 'over') send({ type: 'h-reset' });
+});
+
+// ===== 진동 (안드로이드 폰에서 돼요, 아이폰은 웹 진동이 없어요) =====
+const vib = document.getElementById('vib');
+const canVibrate = typeof navigator.vibrate === 'function';
+let vibOn = canVibrate && localStorage.getItem('haenyeoVib') !== 'off';
+const BUZZ = { grab: [40], sting: [200, 80, 200], low: [60, 60, 60, 60, 60], out: [400], sumbi: [80, 60, 160], full: [30, 40, 30] };
+const vibrate = (p) => { if (vibOn) { try { navigator.vibrate(p); } catch (e) {} } };
+function renderVib() {
+  if (!canVibrate) { vib.textContent = '진동 안 됨'; vib.disabled = true; return; }
+  vib.textContent = vibOn ? '진동 켬' : '진동 끔';
+  vib.classList.toggle('on', vibOn);
+}
+vib.addEventListener('pointerdown', () => {
+  vibOn = !vibOn;
+  localStorage.setItem('haenyeoVib', vibOn ? 'on' : 'off');
+  if (vibOn) navigator.vibrate(60); else navigator.vibrate(0);
+  renderVib();
+});
+renderVib();
+
+// ===== 소리: 물 위로 올라오면 폰에서도 숨비소리 "호오이~" =====
+const snd = document.getElementById('snd');
+let actx = null, soundOn = false;
+function unlock() {
+  if (actx) return;
+  try { actx = new (window.AudioContext || window.webkitAudioContext)(); soundOn = localStorage.getItem('haenyeoSnd') !== 'off'; } catch (e) { actx = null; }
+  renderSnd();
+}
+function renderSnd() {
+  snd.textContent = !actx ? '소리 켜기' : soundOn ? '소리 켬' : '소리 끔';
+  snd.classList.toggle('on', !!actx && soundOn);
+}
+snd.addEventListener('pointerdown', () => {
+  if (!actx) { unlock(); soundOn = true; }
+  else soundOn = !soundOn;
+  localStorage.setItem('haenyeoSnd', soundOn ? 'on' : 'off');
+  if (actx && actx.state === 'suspended') actx.resume();
+  renderSnd();
+  if (soundOn) sumbisori();
+});
+function sumbisori() {
+  if (!soundOn || !actx) return;
+  if (actx.state === 'suspended') actx.resume();
+  const t0 = actx.currentTime + 0.02;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(760, t0);
+  o.frequency.linearRampToValueAtTime(1180, t0 + 0.28);
+  o.frequency.linearRampToValueAtTime(1080, t0 + 0.55);
+  o.frequency.linearRampToValueAtTime(1560, t0 + 0.82);
+  o.frequency.exponentialRampToValueAtTime(980, t0 + 1.45);
+  const lfo = actx.createOscillator(), lg = actx.createGain();
+  lfo.frequency.value = 6; lg.gain.value = 22; lfo.connect(lg); lg.connect(o.frequency);
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(0.22, t0 + 0.08);
+  g.gain.linearRampToValueAtTime(0.13, t0 + 0.5);
+  g.gain.linearRampToValueAtTime(0.2, t0 + 0.85);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + 1.5);
+  o.connect(g); g.connect(actx.destination);
+  o.start(t0); lfo.start(t0); o.stop(t0 + 1.55); lfo.stop(t0 + 1.55);
+}
+
+// ===== 조이스틱 =====
+const stick = document.getElementById('stick'), knob = document.getElementById('knob');
+let sid = null, sx = 0, sy = 0, lastSend = 0, keep = 0;
+function stickMove(e) {
+  const r = stick.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2;
+  let dx = (e.clientX - cx) / R, dy = (e.clientY - cy) / R;
+  const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+  if (Math.hypot(dx, dy) < 0.12) { dx = 0; dy = 0; }
+  sx = dx; sy = dy;
+  knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
+  const now = performance.now();
+  if (now - lastSend > 50) { lastSend = now; send({ type: 'h-move', x: +sx.toFixed(2), y: +sy.toFixed(2) }); }
+}
+stick.addEventListener('pointerdown', (e) => {
+  unlock();
+  sid = e.pointerId; stick.setPointerCapture(sid); stickMove(e);
+  clearInterval(keep); keep = setInterval(() => send({ type: 'h-move', x: +sx.toFixed(2), y: +sy.toFixed(2) }), 300);
+});
+stick.addEventListener('pointermove', (e) => { if (e.pointerId === sid) stickMove(e); });
+const stickEnd = (e) => {
+  if (e.pointerId !== sid) return;
+  sid = null; sx = sy = 0; knob.style.transform = '';
+  clearInterval(keep); send({ type: 'h-move', x: 0, y: 0 });
+};
+stick.addEventListener('pointerup', stickEnd);
+stick.addEventListener('pointercancel', stickEnd);
+
+// ===== 따기 =====
+grabBtn.addEventListener('pointerdown', (e) => { unlock(); grabBtn.classList.add('down'); send({ type: 'h-grab' }); });
+const up = () => grabBtn.classList.remove('down');
+grabBtn.addEventListener('pointerup', up); grabBtn.addEventListener('pointercancel', up);
+addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ===== 게임에서 오는 소식 =====
+const bfill = document.getElementById('bfill'), carryEl = document.getElementById('carry');
+ws.onopen = () => send({ type: 'h-hello' });
+ws.onmessage = (e) => {
+  let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+  if (m.type === 'h-state') { phase = m.phase; score = m.score; render(); }
+  if (m.type === 'h-rig') {
+    bfill.style.width = (m.breath * 100) + '%';
+    bfill.classList.toggle('low', m.breath < 0.25);
+    carryEl.textContent = m.out ? '숨이 차요! 올라가는 중' : `망사리 ${m.carry}/${m.max}`;
+  }
+  if (m.type === 'h-buzz') {
+    if (BUZZ[m.kind]) vibrate(BUZZ[m.kind]);
+    if (m.kind === 'sumbi') sumbisori();
+  }
+};
+render();
+</script>
+</body>
+</html>
