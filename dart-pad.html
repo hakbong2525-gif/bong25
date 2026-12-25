@@ -64,7 +64,7 @@ go.addEventListener('pointerdown', () => {
 const vib = document.getElementById('vib');
 const canVibrate = typeof navigator.vibrate === 'function';
 let vibOn = canVibrate && localStorage.getItem('dartVib') !== 'off';
-const BUZZ = { shot: [40], pop: [60, 40, 90], fresh: [80, 50, 160], bomb: [300, 80, 300], clear: [200, 100, 200, 100, 400] };
+const BUZZ = { shot: [80], pop: [60, 40, 90], fresh: [80, 50, 160], bomb: [300, 80, 300], clear: [200, 100, 200, 100, 400] };
 const vibrate = (p) => { if (vibOn) { try { navigator.vibrate(p); } catch (e) {} } };
 function renderVib() {
   if (!canVibrate) { vib.textContent = '진동 안 됨'; vib.disabled = true; return; }
@@ -79,9 +79,10 @@ vib.addEventListener('pointerdown', () => {
 });
 renderVib();
 
-// ===== 오른쪽: 쏘기 (총이 실제로 쏠 때마다 게임이 신호를 보내 폰이 떨려요) =====
+// ===== 오른쪽: 쏘기 (누르는 그 순간 폰에서 바로 떨린다. 브라우저는 손가락으로 누를 때만 진동을 허락해요) =====
 fireBtn.addEventListener('pointerdown', () => {
   fireBtn.classList.add('down');
+  if (phase === 'playing') vibrate(BUZZ.shot);
   send({ type: 'd-fire' });
 });
 const up = () => fireBtn.classList.remove('down');
@@ -126,7 +127,8 @@ ws.onopen = () => { send({ type: 'd-hello' }); sendAngle(true); };
 ws.onmessage = (e) => {
   const m = JSON.parse(e.data);
   if (m.type === 'd-state') { phase = m.phase; score = m.score; book = m.book || 0; render(); }
-  if (m.type === 'd-buzz' && BUZZ[m.kind]) vibrate(BUZZ[m.kind]);
+  // 쏘기 진동은 버튼을 누를 때 이미 했으니 게임에서 오는 shot 신호는 건너뛴다
+  if (m.type === 'd-buzz' && m.kind !== 'shot' && BUZZ[m.kind]) vibrate(BUZZ[m.kind]);
 };
 render();
 </script>
