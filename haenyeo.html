@@ -30,6 +30,7 @@
   #bfill.low { background: linear-gradient(90deg, #ff6b5a, #ffa38c); animation: lowpulse .35s infinite alternate; }
   @keyframes lowpulse { from { opacity: 1; } to { opacity: .55; } }
   #score { min-width: 80px; text-align: right; color: #e07a5f; }
+  #depth { min-width: 96px; text-align: right; color: #2f7fa0; }
   .flyer { position: fixed; z-index: 7; pointer-events: none; object-fit: contain; transition: left .6s cubic-bezier(.5,0,.8,.4), top .6s cubic-bezier(.3,-0.6,.8,1), width .6s, height .6s; }
   #result { position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%); color: #ff8a3d; font: bold 90px sans-serif; text-shadow: 0 0 6px #fff, 0 4px 14px rgba(0,60,90,.5); text-align: center; display: none; pointer-events: none; z-index: 6; }
   #select { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(217,239,236,.5); backdrop-filter: blur(2px); z-index: 8; }
@@ -78,9 +79,9 @@
 <body>
 <canvas id="cv"></canvas>
 <div id="hud"><div id="clock"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="rgba(30,110,140,.55)" stroke="rgba(255,255,255,.5)" stroke-width="12"/><circle id="ring" cx="75" cy="75" r="62" fill="none" stroke="#ffb347" stroke-width="12" stroke-linecap="round" stroke-dasharray="389.56" stroke-dashoffset="0" transform="rotate(-90 75 75)"/></svg><span id="time">60</span></div>
-  <div id="side"><div id="collect"></div><div id="breath"><span>숨</span><div id="bbar"><div id="bfill"></div></div><span id="score">0점</span></div></div></div>
+  <div id="side"><div id="collect"></div><div id="breath"><span>숨</span><div id="bbar"><div id="bfill"></div></div><span id="depth">수심 0m</span><span id="score">0점</span></div></div></div>
 <div id="select"><h1>누구랑 물질하러 갈까요?</h1><div id="cards"></div>
-<p>폰으로 QR을 찍으면 조종기가 열려요. 고르면 바로 시작해요. 조이스틱으로 헤엄치고, 해산물 가까이에서 '따기'를 눌러요.<br>깊이 내려갈수록 숨이 빨리 줄어요. 숨이 떨어지기 전에 물 위로 올라와야 딴 것을 망사리에 담아요.<br>해파리는 피하세요! 보름달물해파리는 독이 약하지만, 나머지는 쏘이면 숨이 많이 줄어요. (화살표 키와 스페이스, 화면 누르기로도 돼요. 고를 때는 ← → 와 엔터)</p></div>
+<p>폰으로 QR을 찍으면 조종기가 열려요. 고르면 바로 시작해요. 조이스틱으로 헤엄쳐서 해산물에 닿으면 저절로 따요.<br>깊이 내려갈수록 숨이 빨리 줄어요. 숨이 떨어지기 전에 물 위로 올라와야 딴 것을 망사리에 담아요.<br>해파리는 피하세요! 보름달물해파리는 독이 약하지만, 나머지는 쏘이면 숨이 많이 줄어요. (화살표 키, 화면 누르기로도 돼요. 스페이스는 빨리 헤엄. 고를 때는 ← → 와 엔터)</p></div>
 <div id="result"></div>
 <div id="catch"><div class="t">호오이~</div><div class="row" id="catchRow"></div><div class="n" id="catchName"></div></div>
 <div id="jinfo"><b id="jname"></b><i id="jlv"></i><div id="jtxt"></div></div>
@@ -134,8 +135,8 @@ let cw = 0, ch = 0, dpr = 1;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const SURF = 0.34;          // 물 위 높이 (화면 높이 비율)
-const DIVER_H = 0.16;       // 해녀 키
-const REACH = 0.075;        // 손이 닿는 거리 (화면 높이 비율)
+const DIVER_H = 0.105;      // 해녀 키 (참고 파일처럼 작게)
+const MAX_CARRY = 5;        // 망사리에 한 번에 담는 개수
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   cw = innerWidth; ch = innerHeight;
@@ -371,23 +372,23 @@ function blip(freq, dur, type, vol) {
 }
 
 // ===== 해녀 =====
-const diver = { x: 0.3, y: SURF, vx: 0, vy: 0, face: 1, rot: 0, breath: 1, carry: [], dove: false, out: false, stun: 0, safe: 0, grabT: 0, lowWarned: false, bob: 0 };
+const diver = { x: 0.3, y: SURF, vx: 0, vy: 0, face: 1, rot: 0, breath: 1, carry: [], dove: false, out: false, stun: 0, safe: 0, grabT: 0, lowWarned: false, bob: 0, swim: 0, boost: false, fullT: 0 };
 const tewak = { x: 0.27, vx: 0 };
-const atSurface = () => diver.y <= SURF + 0.025;
+const atSurface = () => diver.y <= SURF + 0.022;
 function diverH() { return DIVER_H * ch; }
-function maxY(x) { return bedY(x) - DIVER_H * 0.36; }
+function maxY(x) { return bedY(x) - DIVER_H * 0.4; }
 function depth01() { return clamp((diver.y - SURF) / (0.9 - SURF), 0, 1); }
 
 // ===== 해산물 =====
 const goods = [];
-const MAX_GOODS = 8;
+const MAX_GOODS = 10;
 const POINTS = { '일반': 1, '희귀': 2, '보너스': 5 };
 const OCTO = ITEMS.findIndex((t) => t.n === '돌문어');
 const CRAB = ITEMS.findIndex((t) => t.n === '돌게');
 const GOLD = ITEMS.findIndex((t) => t.r === '보너스');
 function goodSize(k) {
   const t = ITEMS[k];
-  const h = ch * (k === OCTO ? 0.085 : 0.058);
+  const h = ch * (k === OCTO ? 0.068 : 0.05);
   return { w: h * t.w / t.h, h };
 }
 function freeX(deep) {
@@ -410,18 +411,18 @@ function spawnGood(forceK) {
   const rare = ITEMS[k].r !== '일반';
   const x = freeX(rare);
   const s = goodSize(k);
-  goods.push({ k, x, y: bedY(x) - s.h * 0.32 / ch, hp: k === OCTO ? 2 : 1, dir: Math.random() < 0.5 ? -1 : 1, alpha: 0, life: ITEMS[k].r === '보너스' ? 8 : Infinity, wig: 0, flee: 0, ph: rnd(0, 6) });
+  goods.push({ k, x, y: bedY(x) - s.h * 0.32 / ch, hp: 1, dir: Math.random() < 0.5 ? -1 : 1, alpha: 0, life: ITEMS[k].r === '보너스' ? 8 : Infinity, wig: 0, flee: 0, ph: rnd(0, 6) });
 }
 function spawnAll() { for (let i = 0; i < MAX_GOODS; i++) spawnGood(); goods.forEach((g) => (g.alpha = 1)); }
 
 // ===== 해파리 (독 세기에 따라 쏘였을 때 줄어드는 숨이 다르다) =====
 // lv: 0 위험, 1 주의, 2 약함
 const JINFO = [
-  { lv: 0, tag: '위험 · 독이 강해요', txt: '여름 바다에서 가장 조심해야 하는 큰 해파리예요. 심하게 아프고 부어요.', pen: 0.35, stun: 1.0, lose: true, alpha: 0.9 },
-  { lv: 2, tag: '약함 · 거의 괜찮아요', txt: '제주 바다에 가장 흔해요. 독이 약해서 살짝 따끔한 정도예요.', pen: 0.05, stun: 0.2, lose: false, alpha: 0.85 },
-  { lv: 0, tag: '위험 · 독이 강해요', txt: '촉수가 아주 길어요. 불에 덴 것처럼 아프고 채찍 자국이 남아요.', pen: 0.35, stun: 1.0, lose: true, alpha: 0.9 },
-  { lv: 1, tag: '주의 · 독이 꽤 강해요', txt: '작고 예쁘지만 독이 꽤 강해요. 물집과 가려움이 오래가요.', pen: 0.22, stun: 0.7, lose: true, alpha: 0.9 },
-  { lv: 1, tag: '주의 · 잘 안 보여요', txt: '투명해서 물속에서 잘 안 보여요. 따갑고 발진이 생겨요.', pen: 0.2, stun: 0.6, lose: true, alpha: 0.42 },
+  { lv: 0, tag: '위험 · 독이 강해요', txt: '여름 바다에서 가장 조심해야 하는 큰 해파리예요. 심하게 아프고 부어요.', pen: 0.28, stun: 0.5, lose: true, alpha: 0.9 },
+  { lv: 2, tag: '약함 · 거의 괜찮아요', txt: '제주 바다에 가장 흔해요. 독이 약해서 살짝 따끔한 정도예요.', pen: 0.05, stun: 0.15, lose: false, alpha: 0.85 },
+  { lv: 0, tag: '위험 · 독이 강해요', txt: '촉수가 아주 길어요. 불에 덴 것처럼 아프고 채찍 자국이 남아요.', pen: 0.28, stun: 0.5, lose: true, alpha: 0.9 },
+  { lv: 1, tag: '주의 · 독이 꽤 강해요', txt: '작고 예쁘지만 독이 꽤 강해요. 물집과 가려움이 오래가요.', pen: 0.18, stun: 0.4, lose: true, alpha: 0.9 },
+  { lv: 1, tag: '주의 · 잘 안 보여요', txt: '투명해서 물속에서 잘 안 보여요. 따갑고 발진이 생겨요.', pen: 0.15, stun: 0.35, lose: true, alpha: 0.42 },
 ];
 const jellies = [];
 function spawnJelly(fromSide) {
@@ -430,9 +431,9 @@ function spawnJelly(fromSide) {
   let w = Math.random() * wts.reduce((a, b) => a + b, 0), k = 0;
   for (; k < wts.length - 1; k++) { w -= wts[k]; if (w <= 0) break; }
   const dir = Math.random() < 0.5 ? 1 : -1;
-  jellies.push({ k, x: fromSide ? (dir > 0 ? -0.06 : 1.06) : rnd(0.15, 0.85), y0: rnd(SURF + 0.16, 0.74), y: 0, dir, sp: rnd(0.012, 0.028), ph: rnd(0, 6), size: rnd(0.85, 1.15) });
+  jellies.push({ k, x: fromSide ? (dir > 0 ? -0.04 : 1.04) : rnd(0.1, 0.9), y0: rnd(SURF + 0.12, 0.76), y: 0, dir, sp: rnd(20, 45), ph: rnd(0, 6), size: rnd(0.85, 1.15) });
 }
-function jellySize(j) { const t = JELLY[j.k]; const h = ch * 0.13 * j.size; return { w: h * t.w / t.h, h }; }
+function jellySize(j) { const t = JELLY[j.k]; const h = ch * 0.075 * j.size; return { w: h * t.w / t.h, h }; }
 
 // ===== 효과 =====
 const ripples = [], bubbles = [], floats = [], drops = [], sparks = [];
@@ -461,7 +462,7 @@ function sendRig(force) {
   const now = performance.now();
   if (!force && (s === lastRig || now - lastRigT < 150)) return;
   lastRig = s; lastRigT = now;
-  wsSend({ type: 'h-rig', breath: +diver.breath.toFixed(2), carry: diver.carry.length, max: 3, surface: atSurface(), out: diver.out });
+  wsSend({ type: 'h-rig', breath: +diver.breath.toFixed(2), carry: diver.carry.length, max: MAX_CARRY, surface: atSurface(), out: diver.out });
 }
 let touchPlay = false;
 const BUZZ = { grab: [40], sting: [200, 80, 200], low: [60, 60, 60, 60, 60], out: [400], sumbi: [80, 60, 160], full: [30, 40, 30] };
@@ -474,8 +475,8 @@ function resetWorld() {
   goods.length = 0; jellies.length = 0; ripples.length = 0; floats.length = 0; drops.length = 0; sparks.length = 0;
   makeSeabed(); paintSea();
   spawnAll();
-  for (let i = 0; i < 3; i++) spawnJelly(false);
-  Object.assign(diver, { x: 0.3, y: SURF, vx: 0, vy: 0, face: 1, rot: 0, breath: 1, carry: [], dove: false, out: false, stun: 0, safe: 0, grabT: 0, lowWarned: false });
+  for (let i = 0; i < Math.min(5, Math.max(2, Math.floor(cw / 320))); i++) spawnJelly(false);
+  Object.assign(diver, { x: 0.3, y: SURF, vx: 0, vy: 0, face: 1, rot: 0, breath: 1, carry: [], dove: false, out: false, stun: 0, safe: 0, grabT: 0, lowWarned: false, swim: 0, boost: false, fullT: 0 });
   tewak.x = 0.27; tewak.vx = 0;
   resetCollection();
   game.score = 0; scoreEl.textContent = '0점';
@@ -523,36 +524,25 @@ function highlight(i) { who = i; cards.forEach((el, j) => el.classList.toggle('o
 function pick(i) { if (game.phase !== 'select') return; highlight(i); startGame(); }
 
 // ===== 조종 =====
-const input = { kx: 0, ky: 0, px: 0, py: 0, padT: 0, tx: null, ty: null };
+const input = { kx: 0, ky: 0, px: 0, py: 0, padT: 0, tx: null, ty: null, boostPad: false };
 const keys = {};
-function grab() {
-  if (game.phase !== 'playing' || diver.out || diver.stun > 0) return;
-  diver.grabT = 0.35;
-  const hx = diver.x * cw, hy = diver.y * ch + diverH() * 0.1;
-  let best = null, bd = REACH * ch * 1.0 + ch * 0.02;
-  for (const g of goods) {
-    if (g.alpha < 0.6) continue;
-    const s = goodSize(g.k);
-    const d = Math.hypot(g.x * cw - hx, g.y * ch - hy) - s.w * 0.25;
-    if (d < bd) { bd = d; best = g; }
-  }
-  if (!best) return;
-  if (diver.carry.length >= 3) { floatText('망사리가 꽉 찼어요! 올라가요', diver.x * cw, diver.y * ch - diverH() * 0.7, '#e07a5f'); buzz('full'); return; }
-  if (best.hp > 1) {
-    best.hp--; best.wig = 1; best.flee = 1.2;
-    floatText('꿈틀! 한 번 더!', best.x * cw, best.y * ch - ch * 0.06, '#c0563f');
-    buzz('grab'); blip(300, 0.15, 'square', 0.06);
+// 해산물에 닿으면 저절로 딴다 (망사리가 꽉 차면 못 딴다)
+function collect(g) {
+  if (diver.carry.length >= MAX_CARRY) {
+    if (diver.fullT <= 0) { diver.fullT = 1.5; floatText('망사리가 꽉 찼어요! 올라가요', diver.x * cw, diver.y * ch - diverH() * 0.8, '#e07a5f'); buzz('full'); }
     return;
   }
-  goods.splice(goods.indexOf(best), 1);
-  diver.carry.push(best.k);
-  const t = ITEMS[best.k];
-  floatText(t.n + '!', best.x * cw, best.y * ch - ch * 0.05, t.r === '일반' ? '#2b7a74' : t.r === '희귀' ? '#3e72b8' : '#d99a00');
-  for (let i = 0; i < 8; i++) sparks.push({ x: best.x * cw, y: best.y * ch, vx: rnd(-1, 1) * ch * 0.15, vy: rnd(-1, 0.2) * ch * 0.15, life: 1 });
+  goods.splice(goods.indexOf(g), 1);
+  diver.carry.push(g.k);
+  diver.grabT = 0.35;
+  const t = ITEMS[g.k];
+  floatText(t.n + '!', g.x * cw, g.y * ch - ch * 0.04, t.r === '일반' ? '#2b7a74' : t.r === '희귀' ? '#3e72b8' : '#d99a00');
+  for (let i = 0; i < 9; i++) { const a = Math.PI * 2 * i / 9; sparks.push({ x: g.x * cw, y: g.y * ch, vx: Math.cos(a) * ch * 0.12, vy: Math.sin(a) * ch * 0.12, life: 1 }); }
   buzz('grab'); blip(t.r === '보너스' ? 900 : 620, 0.12);
   if (t.r !== '보너스') pending.push(performance.now() + 2000);
   sendRig(true);
 }
+function grab() {}   // 예전 조종기의 따기 버튼: 이제는 닿으면 저절로 따서 할 일이 없다
 const pending = [];
 function command(m) {
   if (m.type === 'h-hello') { broadcast(); sendRig(true); return; }
@@ -560,6 +550,8 @@ function command(m) {
   if (m.type === 'h-pick') { if (game.phase === 'select') pick(m.who === 1 ? 1 : 0); return; }
   if (m.type === 'h-reset') { if (game.phase === 'over') resetGame(); return; }
   if (m.type === 'h-move') { input.px = clamp(+m.x || 0, -1, 1); input.py = clamp(+m.y || 0, -1, 1); input.padT = performance.now(); return; }
+  if (m.type === 'h-boost-down') input.boostPad = true;
+  if (m.type === 'h-boost-up') input.boostPad = false;
   if (m.type === 'h-grab') grab();
 }
 if (ws) ws.onmessage = (e) => {
@@ -573,7 +565,6 @@ addEventListener('keydown', (e) => {
   if (game.phase === 'select' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { highlight(e.key === 'ArrowLeft' ? 0 : 1); broadcast(); return; }
   if (game.phase === 'select' && (e.key === ' ' || e.key === 'Enter')) { startGame(); return; }
   if (game.phase === 'over' && (e.key === ' ' || e.key === 'Enter')) { if (performance.now() - game.overAt > 1500) resetGame(); return; }
-  if (e.key === ' ') grab();
 });
 addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 function readKeys() {
@@ -604,70 +595,87 @@ function updateDiver() {
   else if (input.px || input.py) { ix = input.px; iy = input.py; }
   else if (input.tx !== null) {
     const dx = (input.tx - diver.x) * cw, dy = (input.ty - diver.y) * ch, d = Math.hypot(dx, dy);
-    if (d > ch * 0.02) { ix = dx / d * Math.min(1, d / (ch * 0.08)); iy = dy / d * Math.min(1, d / (ch * 0.08)); }
-    // 누른 곳 가까이 해산물이 있고 손이 닿으면 딴다
-    if (d < ch * 0.09 && game.phase === 'playing' && diver.grabT <= 0) {
-      const near = goods.some((g) => Math.hypot((g.x - input.tx) * cw, (g.y - input.ty) * ch) < ch * 0.07 && Math.hypot((g.x - diver.x) * cw, (g.y - diver.y) * ch) < ch * (REACH + 0.03));
-      if (near) grab();
-    }
+    if (d > 14) { ix = dx / d; iy = dy / d; }
   }
   const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
   if (game.phase !== 'playing') { ix = 0; iy = 0; }
-  if (diver.stun > 0) { diver.stun -= dt; ix *= 0.2; iy *= 0.2; }
+  if (diver.stun > 0) { diver.stun -= dt; ix *= 0.3; iy *= 0.3; }
   if (diver.safe > 0) diver.safe -= dt;
   if (diver.grabT > 0) diver.grabT -= dt;
+  if (diver.fullT > 0) diver.fullT -= dt;
+  diver.boost = (keys[' '] || keys['shift'] || input.boostPad) && !diver.out && game.phase === 'playing';
 
-  const sp = ch * 0.42;
+  // 헤엄: 참고 파일처럼 초당 240px 정도(화면 높이에 맞춤), 부드럽게 빨라지고 멈춘다
+  const sp = ch * 0.3 * (diver.boost ? 1.6 : 1);
   let tvx = ix * sp, tvy = iy * sp;
-  if (diver.out) { tvx = 0; tvy = -ch * 0.55; }          // 숨이 다 떨어지면 물 위로 끌려 올라간다
-  else if (!ix && !iy && !atSurface()) tvy = -ch * 0.035;  // 가만히 있으면 천천히 떠오른다
-  diver.vx += (tvx - diver.vx) * Math.min(1, 5 * dt);
-  diver.vy += (tvy - diver.vy) * Math.min(1, 5 * dt);
+  if (diver.out) { tvx = 0; tvy = -ch * 0.5; }               // 숨이 다 떨어지면 물 위로 끌려 올라간다
+  else if (!ix && !iy && !atSurface()) tvy = -ch * 0.03;     // 가만히 있으면 천천히 떠오른다
+  const acc = diver.stun > 0 ? 3 : 9;
+  diver.vx += (tvx - diver.vx) * Math.min(1, acc * dt);
+  diver.vy += (tvy - diver.vy) * Math.min(1, acc * dt);
   diver.x = clamp(diver.x + diver.vx * dt / cw, 0.03, 0.97);
   diver.y = clamp(diver.y + diver.vy * dt / ch, SURF, maxY(diver.x));
   if (diver.y >= maxY(diver.x) && diver.vy > 0) diver.vy = 0;
-  if (Math.abs(diver.vx) > ch * 0.03) diver.face = Math.sign(diver.vx);
 
-  // 몸 방향: 헤엄치는 쪽으로 머리가 향한다
+  // 몸 방향: 좌우로 돌아서고, 가는 쪽으로 살짝만 기운다 (빙글 돌지 않게)
   const speed = Math.hypot(diver.vx, diver.vy);
-  let targetRot = 0;
-  if (!atSurface() && speed > ch * 0.06 && !diver.out) targetRot = Math.atan2(diver.vx, -diver.vy);
-  let dr = targetRot - diver.rot;
-  while (dr > Math.PI) dr -= Math.PI * 2; while (dr < -Math.PI) dr += Math.PI * 2;
-  diver.rot += dr * Math.min(1, 6 * dt);
+  if (speed > 18) {
+    diver.swim += dt * (8 + speed * 0.02);
+    if (Math.abs(diver.vx) > 12) diver.face = Math.sign(diver.vx);
+    const lean = atSurface() ? 0 : clamp(Math.atan2(diver.vy, Math.abs(diver.vx) + 40) * 0.55 + Math.min(1, Math.abs(diver.vx) / sp) * 0.25, -0.3, 0.75);
+    diver.rot += (diver.face * lean - diver.rot) * Math.min(1, 8 * dt);
+  } else {
+    diver.swim += dt * 2.5;
+    diver.rot *= 0.92;
+  }
 
-  // 숨: 물속에선 줄고 (깊을수록 빨리), 물 위에선 찬다
+  // 숨: 물속에선 줄고 (깊을수록 빨리, 빨리 헤엄치면 더), 물 위에선 금방 찬다
   const surf = atSurface();
   if (!surf) {
-    if (game.phase === 'playing') diver.breath -= (0.045 + 0.14 * depth01()) * dt;
-    if (diver.y > SURF + 0.06) diver.dove = true;
-    if (diver.breath < 0.25 && !diver.lowWarned && !diver.out) { diver.lowWarned = true; buzz('low'); floatText('숨이 차요! 올라가요!', diver.x * cw, diver.y * ch - diverH() * 0.7, '#e0442a'); }
+    if (game.phase === 'playing') diver.breath -= (0.062 + 0.068 * depth01()) * (diver.boost ? 1.5 : 1) * dt;
+    if (diver.y > SURF + 0.05) diver.dove = true;
+    if (diver.breath < 0.25 && !diver.lowWarned && !diver.out) { diver.lowWarned = true; buzz('low'); floatText('숨이 차요! 올라가요!', diver.x * cw, diver.y * ch - diverH() * 0.8, '#e0442a'); }
     if (diver.breath <= 0 && !diver.out) {
       diver.breath = 0; diver.out = true;
-      if (diver.carry.length) floatText('망사리 속 해산물을 놓쳤어요', diver.x * cw, diver.y * ch - diverH() * 0.7, '#e0442a');
+      if (diver.carry.length) floatText('망사리 속 해산물을 놓쳤어요', diver.x * cw, diver.y * ch - diverH() * 0.8, '#e0442a');
       diver.carry = [];
       buzz('out');
     }
   } else {
-    diver.breath = Math.min(1, diver.breath + 0.5 * dt);
+    diver.breath = Math.min(1, diver.breath + 0.55 * dt);
     if (diver.dove) surfaceUp();
     if (diver.out && diver.breath > 0.35) diver.out = false;
     if (diver.breath > 0.5) diver.lowWarned = false;
   }
   bfill.style.width = (diver.breath * 100).toFixed(1) + '%';
   bfill.classList.toggle('low', diver.breath < 0.25);
+  depthEl.textContent = '수심 ' + Math.round(depth01() * 18) + 'm';
 
-  // 해파리에 닿으면 따끔
+  // 해산물에 닿으면 딴다
+  if (game.phase === 'playing' && !diver.out) {
+    const r = diverH() * 0.3;
+    for (let i = goods.length - 1; i >= 0; i--) {
+      const g = goods[i]; if (g.alpha < 0.6) continue;
+      const s = goodSize(g.k);
+      if (Math.hypot((g.x - diver.x) * cw, (g.y - diver.y) * ch) < r + s.h * 0.45 + 6) collect(g);
+    }
+  }
+
+  // 해파리에 닿으면 따끔 (독이 셀수록 숨이 많이 준다), 뒤로 튕겨 나간다
   if (diver.safe <= 0 && game.phase === 'playing') {
     for (const j of jellies) {
       const s = jellySize(j);
-      if (Math.hypot((j.x - diver.x) * cw, (j.y - diver.y) * ch + s.h * 0.1) < s.w * 0.33 + diverH() * 0.2) {
+      const jy = j.y * ch + s.h * 0.15;
+      if (Math.hypot((j.x - diver.x) * cw, jy - diver.y * ch) < diverH() * 0.28 + s.w * 0.32 - 4) {
         const info = JINFO[j.k];
-        diver.safe = 1.6; diver.stun = info.stun;
-        diver.breath = Math.max(0.02, diver.breath - info.pen);
-        diver.vx = Math.sign(diver.x - j.x || 1) * ch * (info.lv === 2 ? 0.15 : 0.35); diver.vy = ch * 0.05;
-        floatText(info.lv === 2 ? '살짝 따끔!' : info.lv === 0 ? '아야! 너무 따가워!' : '앗, 따가워!', diver.x * cw, diver.y * ch - diverH() * 0.6, '#d0408a');
-        if (info.lose && diver.carry.length) { const lost = diver.carry.pop(); floatText(ITEMS[lost].n + ' 하나를 놓쳤어요', diver.x * cw, diver.y * ch - diverH() * 0.35, '#d0408a'); }
+        diver.safe = 1.2; diver.stun = info.stun;
+        diver.breath = Math.max(0.05, diver.breath - info.pen);
+        const a = Math.atan2(diver.y * ch - jy, (diver.x - j.x) * cw);
+        const kb = info.lv === 2 ? 140 : 280;
+        diver.vx = Math.cos(a) * kb; diver.vy = Math.sin(a) * kb;
+        shake = info.lv === 2 ? 3 : 9;
+        floatText((info.lv === 2 ? '살짝 따끔! ' : info.lv === 0 ? '아야! ' : '앗, 따가워! ') + '숨 -' + Math.round(info.pen * 100) + '%', diver.x * cw, diver.y * ch - diverH() * 0.7, '#d0408a');
+        if (info.lose && diver.carry.length) { const lost = diver.carry.pop(); floatText(ITEMS[lost].n + ' 하나를 놓쳤어요', diver.x * cw, diver.y * ch - diverH() * 0.4, '#d0408a'); }
         showJellyInfo(j.k);
         buzz(info.lv === 2 ? 'grab' : 'sting'); blip(info.lv === 2 ? 400 : 180, 0.25, 'sawtooth', info.lv === 2 ? 0.04 : 0.08);
         break;
@@ -676,6 +684,8 @@ function updateDiver() {
   }
   sendRig();
 }
+let shake = 0;
+const depthEl = document.getElementById('depth');
 let jinfoTimer = 0;
 function showJellyInfo(k) {
   const info = JINFO[k];
@@ -712,13 +722,11 @@ function surfaceUp() {
 }
 let catchTimer = 0;
 function updateTewak() {
-  // 테왁은 물 위에 떠서 줄에 끌려 해녀를 천천히 따라온다
-  const behind = atSurface() ? diver.x - diver.face * 0.035 * ch / cw : diver.x;
-  const slack = atSurface() ? 0 : 0.02;
-  const d = behind - tewak.x;
-  const pull = Math.abs(d) > slack ? (d - Math.sign(d) * slack) : 0;
-  tewak.vx += (pull * 2.2 - tewak.vx * 1.6) * dt;
-  tewak.x = clamp(tewak.x + tewak.vx * dt, 0.03, 0.97);
+  // 테왁은 물 위에 떠서 해녀 뒤쪽으로 부드럽게 따라온다
+  const target = clamp(diver.x - diver.face * 25 / cw, 0.03, 0.97);
+  const old = tewak.x;
+  tewak.x += (target - tewak.x) * Math.min(1, 3.2 * dt);
+  tewak.vx = (tewak.x - old) / dt;
 }
 function updateGoods() {
   const now = performance.now();
@@ -735,9 +743,9 @@ function updateGoods() {
     // 문어와 돌게는 바닥을 기어 다닌다. 문어는 해녀가 가까이 오면 도망간다
     if (g.k === OCTO || g.k === CRAB) {
       const near = Math.hypot((g.x - diver.x) * cw, (g.y - diver.y) * ch) < ch * 0.18;
-      if (g.k === OCTO && near) { g.flee = Math.max(g.flee, 0.4); g.dir = Math.sign(g.x - diver.x) || g.dir; }
+      if (g.k === OCTO && near) { g.flee = Math.max(g.flee, 0.5); g.dir = Math.sign(g.x - diver.x) || g.dir; }
       g.flee = Math.max(0, g.flee - dt);
-      const sp = (g.k === OCTO ? 0.018 : 0.025) * (g.flee > 0 ? 3 : 1);
+      const sp = (g.k === OCTO ? 0.03 : 0.025) * (g.flee > 0 ? 2.4 : 1);
       g.x += g.dir * sp * dt * ch / cw;
       if (g.x < 0.04) { g.x = 0.04; g.dir = 1; } if (g.x > 0.96) { g.x = 0.96; g.dir = -1; }
       if (Math.random() < 0.004) g.dir = -g.dir;
@@ -746,13 +754,16 @@ function updateGoods() {
   }
 }
 function updateJellies() {
+  // 화면 너비에 맞춰 2~5마리. 양 끝에 닿으면 돌아서고, 위아래로 둥실둥실
+  const want = Math.min(5, Math.max(2, Math.floor(cw / 320)));
   jellyT -= dt;
-  if (jellyT <= 0) { jellyT = rnd(3, 6); if (jellies.length < 4) spawnJelly(true); }
-  for (let i = jellies.length - 1; i >= 0; i--) {
-    const j = jellies[i];
-    j.x += j.dir * j.sp * dt;
-    j.y = j.y0 + Math.sin(clockT * 0.7 + j.ph) * 0.05;
-    if (j.x < -0.1 || j.x > 1.1) jellies.splice(i, 1);
+  if (jellyT <= 0) { jellyT = rnd(3, 6); if (jellies.length < want) spawnJelly(true); }
+  for (const j of jellies) {
+    j.ph += dt * 2.2;
+    j.x += j.dir * j.sp * dt / cw;
+    if (j.x < 0.04 && j.dir < 0) j.dir = 1;
+    if (j.x > 0.96 && j.dir > 0) j.dir = -1;
+    j.y = j.y0 + Math.sin(j.ph * 0.5) * 28 / ch;
   }
 }
 function updateFx() {
@@ -884,21 +895,19 @@ function drawTewakAndRope() {
 function drawDiver() {
   const h = diverH();
   const surf = atSurface();
-  const vx = diver.vx, vy = diver.vy;
-  // 그림 고르기: 똑바로 아래로 잠수할 땐 뒷모습, 그 밖엔 옆모습
-  const diving = !surf && vy > Math.abs(vx) * 1.8 && vy > ch * 0.1;
-  const im = diving ? diverImgs[who].B : diverImgs[who].L, t = diving ? DIVERS[who].B : DIVERS[who].L;
+  const im = diverImgs[who].L, t = DIVERS[who].L;
   if (!ready(im)) return;
   const w = h * t.w / t.h;
-  const bob = surf ? Math.sin(clockT * 2.4) * ch * 0.004 : Math.sin(clockT * 3) * ch * 0.003;
+  const moving = Math.hypot(diver.vx, diver.vy) > 18;
+  const bob = surf ? Math.sin(clockT * 2.4) * ch * 0.003 : Math.sin(diver.swim) * ch * (moving ? 0.0025 : 0.0015);
   const cx = diver.x * cw, cy = diver.y * ch + bob;
   ctx.save();
   if (diver.safe > 0 && Math.floor(clockT * 12) % 2) ctx.globalAlpha = 0.55;
   ctx.translate(cx, cy);
-  ctx.rotate(diver.rot + (diver.grabT > 0 ? Math.sin(diver.grabT * 30) * 0.12 : 0) + (diver.stun > 0 ? Math.sin(clockT * 30) * 0.1 : 0));
-  if (!diving && diver.face > 0) ctx.scale(-1, 1);   // 원래 그림은 왼쪽을 본다
+  const kick = moving && !surf ? Math.sin(diver.swim) * 0.05 : 0;   // 발차기하듯 살랑
+  ctx.rotate(diver.rot + kick + (diver.grabT > 0 ? Math.sin(diver.grabT * 30) * 0.1 : 0) + (diver.stun > 0 ? Math.sin(clockT * 30) * 0.08 : 0));
+  if (diver.face > 0) ctx.scale(-1, 1);   // 원래 그림은 왼쪽을 본다
   if (surf) {
-    // 물 위: 어깨까지 물에 잠긴다. 물 위는 또렷하게, 물속은 흐리게
     const wy = waveY(cx) - cy;
     ctx.save(); ctx.beginPath(); ctx.rect(-w, -h * 2, w * 2, h * 2 + wy); ctx.clip();
     ctx.drawImage(im, -w / 2, -h * 0.58, w, h); ctx.restore();
@@ -911,14 +920,15 @@ function drawDiver() {
   if (surf) { ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.ellipse(cx, waveY(cx) + 2, w * 0.5, h * 0.035, 0, 0, Math.PI * 2); ctx.fill(); }
   // 머리 위: 숨 게이지와 망사리에 든 해산물
   if (game.phase === 'playing' && (!surf || diver.breath < 1)) {
-    const gw = h * 0.6, gh = h * 0.06, gx = cx - gw / 2, gy = (surf ? cy - h * 0.64 : cy - h * 0.56) - gh;
-    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.roundRect(gx - 3, gy - 3, gw + 6, gh + 6, 8); ctx.fill();
-    ctx.fillStyle = diver.breath < 0.25 ? (Math.floor(clockT * 6) % 2 ? '#ff5a4a' : '#ffa08c') : '#38bfa8';
-    ctx.beginPath(); ctx.roundRect(gx, gy, Math.max(0, gw * diver.breath), gh, 6); ctx.fill();
+    const gw = Math.max(54, h * 0.75), gh = 7, gx = cx - gw / 2, gy = (surf ? cy - h * 0.66 : cy - h * 0.6) - gh;
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.roundRect(gx - 2, gy - 2, gw + 4, gh + 4, 6); ctx.fill();
+    ctx.fillStyle = diver.breath < 0.25 ? (Math.floor(clockT * 6) % 2 ? '#ff5a4a' : '#ffa08c') : diver.breath < 0.5 ? '#f5b03a' : '#38bfa8';
+    ctx.beginPath(); ctx.roundRect(gx, gy, Math.max(0, gw * diver.breath), gh, 4); ctx.fill();
+    const sz = Math.max(18, h * 0.2);
     diver.carry.forEach((k, i) => {
       const ii = itemImgs[k]; if (!ready(ii)) return;
-      const sz = h * 0.17, x = cx - (diver.carry.length - 1) * sz * 0.55 + i * sz * 1.1;
-      ctx.drawImage(ii, x - sz / 2, gy - sz - 4, sz, sz * ITEMS[k].h / ITEMS[k].w);
+      const x = cx - (diver.carry.length - 1) * sz * 0.5 + i * sz;
+      ctx.drawImage(ii, x - sz / 2, gy - sz * 0.8 - 4, sz, sz * ITEMS[k].h / ITEMS[k].w);
     });
   }
 }
@@ -954,12 +964,15 @@ function loop() {
   updateFx();
   updateTimer();
   ctx.clearRect(0, 0, cw, ch);
+  ctx.save();
+  if (shake > 0) { ctx.translate(rnd(-shake, shake), rnd(-shake, shake)); shake = Math.max(0, shake - dt * 30); }
   drawWorld();
   drawGoods();
   drawJellies();
   drawTewakAndRope();
   drawDiver();
   drawFx();
+  ctx.restore();
   requestAnimationFrame(loop);
 }
 resetWorld();

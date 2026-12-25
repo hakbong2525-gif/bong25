@@ -34,21 +34,21 @@
   #knob { position: absolute; left: 50%; top: 50%; width: 18vmin; height: 18vmin; margin: -9vmin 0 0 -9vmin; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #bfeee6); box-shadow: 0 4px 10px rgba(0,0,0,.35); }
   #stick small { position: absolute; width: 100%; top: -6vmin; text-align: center; color: #fff; font-size: 3.4vmin; }
   #grab { position: fixed; right: 9vw; bottom: 10vh; width: 36vmin; height: 36vmin; border-radius: 50%; border: 6px solid #ffe7c2; background: radial-gradient(circle at 35% 30%, #ffb15c, #e0761a); color: #fff; font-size: 7vmin; font-weight: bold; box-shadow: 0 8px 18px rgba(0,0,0,.4); }
-  #grab small { display: block; font-size: 3.2vmin; font-weight: normal; margin-top: 1vmin; }
+  #grab small { display: block; font-size: 2.6vmin; padding: 0 3vmin; font-weight: normal; margin-top: 1vmin; }
   #grab.down { transform: scale(.93); filter: brightness(1.2); }
   #grab.off { filter: grayscale(.7) brightness(.8); }
 </style>
 </head>
 <body>
-<div id="hint">폰을 가로로 눕혀서 쓰세요 · 왼쪽으로 헤엄, 오른쪽으로 따기 · 숨이 떨어지기 전에 위로!</div>
+<div id="hint">폰을 가로로 눕혀서 쓰세요 · 해산물에 닿으면 저절로 따요 · 숨이 떨어지기 전에 위로!</div>
 <button id="snd" class="top">소리 켜기</button>
 <button id="go">시작!</button>
 <button id="vib" class="top">진동 켬</button>
 <div id="picktitle">누구랑 물질하러 갈까요?</div>
 <div id="picks"><button id="pick0">해녀</button><button id="pick1">해남 바당이</button></div>
 <div id="stick"><small>헤엄치기</small><div id="knob"></div></div>
-<div id="breath">숨<div id="bbar"><div id="bfill"></div></div><div id="carry">망사리 0/3</div></div>
-<button id="grab">따기<small>가까이 가서 누르기</small></button>
+<div id="breath">숨<div id="bbar"><div id="bfill"></div></div><div id="carry">망사리 0/5</div></div>
+<button id="grab">빨리<small>누르는 동안 빨리 헤엄 (숨이 더 빨리 줄어요)</small></button>
 
 <script>
 const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
@@ -167,9 +167,10 @@ const stickEnd = (e) => {
 stick.addEventListener('pointerup', stickEnd);
 stick.addEventListener('pointercancel', stickEnd);
 
-// ===== 따기 =====
-grabBtn.addEventListener('pointerdown', (e) => { unlock(); grabBtn.classList.add('down'); send({ type: 'h-grab' }); });
-const up = () => grabBtn.classList.remove('down');
+// ===== 빨리 헤엄 (누르는 동안) =====
+let gid = null;
+grabBtn.addEventListener('pointerdown', (e) => { unlock(); gid = e.pointerId; grabBtn.setPointerCapture(gid); grabBtn.classList.add('down'); send({ type: 'h-boost-down' }); });
+const up = (e) => { if (gid === null || e.pointerId !== gid) return; gid = null; grabBtn.classList.remove('down'); send({ type: 'h-boost-up' }); };
 grabBtn.addEventListener('pointerup', up); grabBtn.addEventListener('pointercancel', up);
 addEventListener('contextmenu', (e) => e.preventDefault());
 
