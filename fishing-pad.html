@@ -5,69 +5,80 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>낚시 조종기</title>
 <style>
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; touch-action: none; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(160deg, #46b6cf, #1c6d8c); font-family: sans-serif; }
-  #hint { position: fixed; top: 12px; width: 100%; text-align: center; color: #e4f7ff; font-size: 16px; }
+  #hint { position: fixed; top: 10px; width: 100%; text-align: center; color: #e4f7ff; font-size: 15px; }
 
-  #go { position: fixed; top: 10vh; left: 50%; transform: translateX(-50%); min-width: 40vmin; padding: 2.5vmin 5vmin;
+  #go { position: fixed; top: 9vh; left: 50%; transform: translateX(-50%); min-width: 40vmin; padding: 2.5vmin 5vmin;
         border-radius: 999px; border: 4px solid #fff3b0; background: linear-gradient(#ffd23f, #f29d00);
         color: #3a2500; font-size: 5.5vmin; font-weight: bold; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
   #go:disabled { background: rgba(10, 40, 60, .45); border-color: rgba(255,255,255,.25); color: #fff; }
-
-  #vib { position: fixed; top: 10vh; right: 5vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #d6f6ff; background: rgba(10, 40, 60, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
+  #vib { position: fixed; top: 9vh; right: 4vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #d6f6ff; background: rgba(10, 40, 60, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
   #vib.on { background: #ff8a3d; border-color: #ffe0c2; box-shadow: 0 0 14px rgba(255,138,61,.8); }
-  #cast.bite { animation: bitepulse .25s infinite alternate; background: radial-gradient(circle at 35% 30%, #ff9a7a, #e0442a); }
-  @keyframes bitepulse { from { transform: scale(1); } to { transform: scale(1.08); } }
-  #base { position: fixed; left: 8vw; bottom: 12vh; width: 38vmin; height: 38vmin; border-radius: 50%;
-          background: rgba(10, 40, 60, .35); border: 4px solid rgba(255,255,255,.3); }
-  #base::before, #base::after { content: '◀'; position: absolute; top: 50%; transform: translateY(-50%); left: 6%; color: rgba(255,255,255,.6); font-size: 5vmin; }
-  #base::after { content: '▶'; left: auto; right: 6%; }
-  #stick { position: absolute; left: 50%; top: 50%; width: 52%; height: 52%; margin: -26% 0 0 -26%;
-           border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a4a4a, #111);
-           box-shadow: 0 6px 14px rgba(0,0,0,.5); }
 
-  #cast { position: fixed; right: 10vw; bottom: 14vh; width: 30vmin; height: 30vmin; border-radius: 50%;
-          border: 6px solid #d6f6ff; background: radial-gradient(circle at 35% 30%, #5fd0ff, #1a7fc0);
-          color: #fff; font-size: 6vmin; font-weight: bold; box-shadow: 0 8px 18px rgba(0,0,0,.4); }
-  #cast:active { transform: scale(.94); filter: brightness(1.2); }
+  #picks { position: fixed; top: 22vh; left: 0; right: 0; display: none; justify-content: center; gap: 6vw; }
+  #picks button { width: 30vmin; padding: 3vmin 0; border-radius: 4vmin; border: 5px solid #fff; font-size: 6vmin; font-weight: bold; color: #3a2500; box-shadow: 0 6px 14px rgba(0,0,0,.35); }
+  #pick0 { background: linear-gradient(#ffe27a, #f5c542); }
+  #pick1 { background: linear-gradient(#ffc2c8, #f58f9c); }
+  #picks button.on { outline: 6px solid #ff8a3d; }
+  #picktitle { position: fixed; top: 10vh; width: 100%; text-align: center; color: #fff; font-size: 6vmin; font-weight: bold; display: none; }
+  .big { position: fixed; bottom: 10vh; width: 34vmin; height: 34vmin; border-radius: 50%; color: #fff; font-size: 6vmin; font-weight: bold; box-shadow: 0 8px 18px rgba(0,0,0,.4); }
+  .big small { display: block; font-size: 3.2vmin; font-weight: normal; opacity: .9; margin-top: 1vmin; }
+  #cast { left: 9vw; border: 6px solid #ffe7c2; background: radial-gradient(circle at 35% 30%, #ffb15c, #e0761a); }
+  #reel { right: 9vw; border: 6px solid #d6f6ff; background: radial-gradient(circle at 35% 30%, #5fd0ff, #1a7fc0); }
+  .big.down { transform: scale(.93); filter: brightness(1.2); }
+  .big.off { filter: grayscale(.7) brightness(.8); }
+  #reel.bite { animation: bitepulse .22s infinite alternate; background: radial-gradient(circle at 35% 30%, #ff9a7a, #e0442a); }
+  @keyframes bitepulse { from { transform: scale(1); } to { transform: scale(1.09); } }
+
+  /* 가운데 게이지: 던질 힘 또는 텐션 */
+  #meter { position: fixed; left: 50%; bottom: 14vh; transform: translateX(-50%); width: 32vw; display: none; text-align: center; color: #fff; font-weight: bold; font-size: 3.6vmin; }
+  #mbar { position: relative; height: 4vmin; margin-top: 1.5vmin; border-radius: 999px; overflow: hidden; background: rgba(10,40,60,.45); border: 2px solid rgba(255,255,255,.5); display: flex; }
+  #mbar i { display: block; height: 100%; }
+  #mfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #7fd3c9, #f4a261); }
+  #mptr { position: absolute; top: -2px; bottom: -2px; width: 2vmin; margin-left: -1vmin; border-radius: 999px; background: #173a3c; box-shadow: 0 0 0 2px #fff; display: none; }
+  #pbar { margin-top: 1.2vmin; height: 1.6vmin; border-radius: 999px; background: rgba(10,40,60,.45); overflow: hidden; display: none; }
+  #pbar i { display: block; height: 100%; width: 0; background: #ffd23f; }
 </style>
 </head>
 <body>
-<div id="hint">폰을 가로로 눕혀서 쓰세요 · 찌가 들어가고 ! 가 뜨면 바로 낚시!</div>
+<div id="hint">폰을 가로로 눕혀서 쓰세요 · 던지기는 길게 누를수록 멀리 · 입질(!)이 오면 감기를 누르고 있기</div>
 <button id="go">시작!</button>
+<div id="picktitle">누구랑 낚시할까요?</div>
+<div id="picks"><button id="pick0">소년</button><button id="pick1">소녀</button></div>
 <button id="vib">진동 켬</button>
-<div id="base"><div id="stick"></div></div>
-<button id="cast">낚시!</button>
+<button id="cast" class="big">던지기<small>길게 누르기</small></button>
+<div id="meter"><div id="mlabel"></div><div id="mbar"><i id="z1"></i><i id="z2"></i><i id="z3"></i><div id="mfill"></div><div id="mptr"></div></div><div id="pbar"><i id="pfill"></i></div></div>
+<button id="reel" class="big">감기<small>누르고 있기</small></button>
 
 <script>
 const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
 const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 
-// ===== 시작 / 다시 하기 버튼 =====
+// ===== 시작 / 다시 하기 =====
 const go = document.getElementById('go');
-let phase = 'ready', score = 0;
+let phase = 'select', score = 0, rigState = 'idle', who = 0;
+const picks = document.getElementById('picks'), pickTitle = document.getElementById('picktitle');
 function render() {
-  if (phase === 'ready') { go.textContent = '시작!'; go.disabled = false; }
-  else if (phase === 'playing') { go.textContent = `물고기 ${score}마리`; go.disabled = true; }
+  const sel = phase === 'select';
+  picks.style.display = sel ? 'flex' : 'none';
+  pickTitle.style.display = sel ? 'block' : 'none';
+  go.style.display = sel ? 'none' : 'block';
+  document.getElementById('pick0').classList.toggle('on', who === 0);
+  document.getElementById('pick1').classList.toggle('on', who === 1);
+  if (phase === 'playing') { go.textContent = `물고기 ${score}마리`; go.disabled = true; }
   else { go.textContent = `끝! ${score}마리 · 다시 하기`; go.disabled = false; }
+  castBtn.classList.toggle('off', !(phase === 'playing' && (rigState === 'idle' || rigState === 'charge')));
 }
-ws.onopen = () => send({ type: 'f-hello' });
-ws.onmessage = (e) => {
-  const m = JSON.parse(e.data);
-  if (m.type === 'f-state') { phase = m.phase; score = m.score; render(); }
-  if (m.type === 'f-buzz') onBuzz(m.kind);
-};
-go.addEventListener('pointerdown', () => {
-  if (phase === 'ready') send({ type: 'f-start' });
-  else if (phase === 'over') send({ type: 'f-reset' });
-});
-render();
+go.addEventListener('pointerdown', () => { if (phase === 'over') send({ type: 'f-reset' }); });
+[0, 1].forEach((i) => document.getElementById('pick' + i).addEventListener('pointerdown', () => send({ type: 'f-pick', who: i })));
 
-// ===== 진동: 입질, 걸렸을 때, 잡았을 때 (안드로이드 폰에서 돼요) =====
+// ===== 진동 (안드로이드 폰에서 돼요, 아이폰은 웹 진동이 없어요) =====
 const vib = document.getElementById('vib');
 const canVibrate = typeof navigator.vibrate === 'function';
 let vibOn = canVibrate && localStorage.getItem('fishVib') !== 'off';
-const BUZZ = { bite: [80, 50, 80, 50, 160], hook: [50], catch: [120, 80, 300] };
+const BUZZ = { bite: [80, 50, 80, 50, 160], hook: [60], catch: [120, 80, 300], snap: [300, 100, 300] };
+const vibrate = (p) => { if (vibOn) { try { navigator.vibrate(p); } catch (e) {} } };
 function renderVib() {
   if (!canVibrate) { vib.textContent = '진동 안 됨'; vib.disabled = true; return; }
   vib.textContent = vibOn ? '진동 켬' : '진동 끔';
@@ -76,54 +87,72 @@ function renderVib() {
 vib.addEventListener('pointerdown', () => {
   vibOn = !vibOn;
   localStorage.setItem('fishVib', vibOn ? 'on' : 'off');
-  if (vibOn) navigator.vibrate(60);
+  if (vibOn) navigator.vibrate(60); else navigator.vibrate(0);
   renderVib();
 });
 renderVib();
+
+// ===== 버튼: 누를 때와 뗄 때를 따로 보낸다 =====
 const castBtn = document.getElementById('cast');
-let biteTimer = 0;
-function onBuzz(kind) {
-  if (kind === 'bite') {
-    castBtn.classList.add('bite');
-    clearTimeout(biteTimer);
-    biteTimer = setTimeout(() => castBtn.classList.remove('bite'), 1300);
+const reelBtn = document.getElementById('reel');
+function holdButton(btn, down, up) {
+  let id = null;
+  btn.addEventListener('pointerdown', (e) => { id = e.pointerId; btn.setPointerCapture(id); btn.classList.add('down'); send({ type: down }); });
+  const end = (e) => { if (id === null || e.pointerId !== id) return; id = null; btn.classList.remove('down'); send({ type: up }); };
+  btn.addEventListener('pointerup', end);
+  btn.addEventListener('pointercancel', end);
+}
+holdButton(castBtn, 'f-cast-down', 'f-cast-up');
+holdButton(reelBtn, 'f-reel-down', 'f-reel-up');
+addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ===== 게이지와 잡는 동안 진동 =====
+const meter = document.getElementById('meter'), mlabel = document.getElementById('mlabel');
+const mfill = document.getElementById('mfill'), mptr = document.getElementById('mptr');
+const pbar = document.getElementById('pbar'), pfill = document.getElementById('pfill');
+const z = [document.getElementById('z1'), document.getElementById('z2'), document.getElementById('z3')];
+let tension = 0, fightVib = 0;
+function showMeter(kind) {
+  meter.style.display = kind ? 'block' : 'none';
+  const fight = kind === 'fight';
+  mfill.style.display = fight ? 'none' : 'block';
+  mptr.style.display = fight ? 'block' : 'none';
+  pbar.style.display = fight ? 'block' : 'none';
+  const zones = fight ? [[25, '#bfe3ef'], [50, '#bfe6b8'], [25, '#ffb3ad']] : [[0, ''], [0, ''], [0, '']];
+  zones.forEach(([w, c], i) => { z[i].style.width = w + '%'; z[i].style.background = c; });
+}
+function onRig(m) {
+  rigState = m.state;
+  if (m.state === 'charge') {
+    showMeter('charge');
+    mfill.style.width = (m.power * 100) + '%';
+    mlabel.textContent = m.power > 0.66 ? '멀리!' : m.power > 0.33 ? '중간' : '가까이';
+  } else if (m.state === 'fight') {
+    showMeter('fight');
+    tension = m.tension;
+    mptr.style.left = (m.tension * 100) + '%';
+    pfill.style.width = (m.progress * 100) + '%';
+    mlabel.textContent = m.tension > 0.75 ? '위험! 손을 떼요' : m.tension >= 0.25 ? '좋아요! 계속 감아요' : '감아 주세요';
   } else {
-    castBtn.classList.remove('bite');
+    showMeter(null);
   }
-  if (vibOn && BUZZ[kind]) { try { navigator.vibrate(BUZZ[kind]); } catch (e) {} }
+  reelBtn.classList.toggle('bite', m.state === 'bite');
+  // 물고기가 걸려 있는 동안 계속 진동 (텐션이 높을수록 세게)
+  if (m.state === 'fight' && !fightVib) {
+    fightVib = setInterval(() => vibrate(tension > 0.75 ? 230 : Math.round(60 + tension * 120)), 260);
+  } else if (m.state !== 'fight' && fightVib) {
+    clearInterval(fightVib); fightVib = 0;
+  }
+  render();
 }
-
-// ===== 조이스틱 (왼쪽 / 오른쪽) =====
-const base = document.getElementById('base');
-const stick = document.getElementById('stick');
-let activeId = null, lastX = 0;
-function setStick(clientX, clientY) {
-  const r = base.getBoundingClientRect();
-  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-  const max = r.width / 2 - r.width * 0.1;
-  let dx = clientX - cx, dy = clientY - cy;
-  const len = Math.hypot(dx, dy);
-  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
-  stick.style.transform = `translate(${dx}px, ${dy}px)`;
-  const dead = max * 0.25;
-  const x = Math.abs(dx) < dead ? 0 : Math.sign(dx);
-  if (x !== lastX) { send({ type: 'f-move', dir: x }); lastX = x; }
-}
-function release() {
-  activeId = null;
-  stick.style.transform = 'translate(0, 0)';
-  send({ type: 'f-move', dir: 0 });
-  lastX = 0;
-}
-base.addEventListener('pointerdown', (e) => { activeId = e.pointerId; base.setPointerCapture(e.pointerId); setStick(e.clientX, e.clientY); });
-base.addEventListener('pointermove', (e) => { if (e.pointerId === activeId) setStick(e.clientX, e.clientY); });
-base.addEventListener('pointerup', (e) => { if (e.pointerId === activeId) release(); });
-base.addEventListener('pointercancel', release);
-
-castBtn.addEventListener('pointerdown', () => {
-  send({ type: 'f-cast' });
-  if (vibOn) navigator.vibrate(30);
-});
+ws.onopen = () => send({ type: 'f-hello' });
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.type === 'f-state') { phase = m.phase; score = m.score; if (m.who === 0 || m.who === 1) who = m.who; render(); }
+  if (m.type === 'f-rig') onRig(m);
+  if (m.type === 'f-buzz' && BUZZ[m.kind]) vibrate(BUZZ[m.kind]);
+};
+render();
 </script>
 </body>
 </html>
