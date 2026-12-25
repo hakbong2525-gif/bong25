@@ -16,15 +16,15 @@
   #vib { position: fixed; top: 9vh; right: 4vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #e3f6ff; background: rgba(20, 60, 90, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
   #vib.on { background: #ff5f7e; border-color: #ffd6df; box-shadow: 0 0 14px rgba(255,95,126,.8); }
 
-  /* 왼쪽: 쏘기 */
-  #fire { position: fixed; left: 8vw; bottom: 11vh; width: 38vmin; height: 38vmin; border-radius: 50%;
+  /* 오른쪽: 쏘기 */
+  #fire { position: fixed; right: 8vw; bottom: 11vh; width: 38vmin; height: 38vmin; border-radius: 50%;
           border: 6px solid #fff3b0; background: radial-gradient(circle at 35% 30%, #ffd23f, #f08a00);
           color: #3a2500; font-size: 7vmin; font-weight: bold; box-shadow: 0 8px 18px rgba(0,0,0,.35); }
   #fire.down { transform: scale(.92); filter: brightness(1.15); }
   #fire.off { filter: grayscale(.7) brightness(.85); }
 
-  /* 오른쪽: 각도 조절 (손가락을 놓아도 그 각도에 머문다) */
-  #angle { position: fixed; right: 6vw; bottom: 12vh; width: 46vw; height: 30vmin; }
+  /* 왼쪽: 각도 조절 (손가락을 놓아도 그 각도에 머문다) */
+  #angle { position: fixed; left: 6vw; bottom: 12vh; width: 46vw; height: 30vmin; }
   #alabel { position: absolute; top: -7vmin; width: 100%; text-align: center; color: #fff; font-size: 4.2vmin; font-weight: bold; }
   #track { position: absolute; left: 0; right: 0; top: 50%; height: 9vmin; margin-top: -4.5vmin; border-radius: 999px;
            background: rgba(20, 60, 90, .4); border: 4px solid rgba(255,255,255,.4); }
@@ -35,7 +35,7 @@
 </style>
 </head>
 <body>
-<div id="hint">폰을 가로로 눕혀서 쓰세요 · 왼쪽은 쏘기, 오른쪽은 총 각도</div>
+<div id="hint">폰을 가로로 눕혀서 쓰세요 · 왼쪽은 총 각도, 오른쪽은 쏘기</div>
 <button id="go">시작!</button>
 <button id="vib">진동 켬</button>
 <button id="fire" class="big">쏘기!</button>
@@ -79,7 +79,7 @@ vib.addEventListener('pointerdown', () => {
 });
 renderVib();
 
-// ===== 왼쪽: 쏘기 (총이 실제로 쏠 때마다 게임이 신호를 보내 폰이 떨려요) =====
+// ===== 오른쪽: 쏘기 (총이 실제로 쏠 때마다 게임이 신호를 보내 폰이 떨려요) =====
 fireBtn.addEventListener('pointerdown', () => {
   fireBtn.classList.add('down');
   send({ type: 'd-fire' });
@@ -89,7 +89,7 @@ fireBtn.addEventListener('pointerup', up);
 fireBtn.addEventListener('pointercancel', up);
 
 
-// ===== 오른쪽: 각도 (가운데가 똑바로 위, 끝까지 밀면 약 72도) =====
+// ===== 왼쪽: 각도 (가운데가 똑바로 위, 끝까지 밀면 약 72도) =====
 const box = document.getElementById('angle');
 const knob = document.getElementById('knob');
 let activeId = null, angle = 0, lastSent = null, lastT = 0, pending = false;
