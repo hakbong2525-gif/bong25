@@ -17,6 +17,12 @@
   #vib { right: 4vw; }
   #snd { left: 4vw; }
 
+  #picktitle { position: fixed; top: 22vh; width: 100%; text-align: center; color: #fff; font-size: 5.5vmin; font-weight: bold; display: none; }
+  #picks { position: fixed; top: 32vh; left: 0; right: 0; display: none; justify-content: center; gap: 6vw; }
+  #picks button { width: 32vmin; padding: 3vmin 0; border-radius: 4vmin; border: 5px solid #fff; font-size: 5.5vmin; font-weight: bold; color: #3a2500; box-shadow: 0 6px 14px rgba(0,0,0,.35); }
+  #pick0 { background: linear-gradient(#ffd9e0, #f59aac); }
+  #pick1 { background: linear-gradient(#cfeaff, #7fbff0); }
+  #picks button.on { outline: 6px solid #ff8a3d; }
   #breath { position: fixed; left: 50%; bottom: 12vh; transform: translateX(-50%); width: 30vw; text-align: center; color: #fff; font-weight: bold; font-size: 3.8vmin; }
   #bbar { height: 4vmin; margin-top: 1.2vmin; border-radius: 999px; background: rgba(10,40,60,.45); border: 2px solid rgba(255,255,255,.5); overflow: hidden; }
   #bfill { height: 100%; width: 100%; background: linear-gradient(90deg, #7fe0d0, #c8fff4); }
@@ -38,6 +44,8 @@
 <button id="snd" class="top">소리 켜기</button>
 <button id="go">시작!</button>
 <button id="vib" class="top">진동 켬</button>
+<div id="picktitle">누구랑 물질하러 갈까요?</div>
+<div id="picks"><button id="pick0">해녀</button><button id="pick1">해남 바당이</button></div>
 <div id="stick"><small>헤엄치기</small><div id="knob"></div></div>
 <div id="breath">숨<div id="bbar"><div id="bfill"></div></div><div id="carry">망사리 0/3</div></div>
 <button id="grab">따기<small>가까이 가서 누르기</small></button>
@@ -49,9 +57,15 @@ const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 // ===== 시작 / 다시 하기 =====
 const go = document.getElementById('go');
 const grabBtn = document.getElementById('grab');
-let phase = 'select', score = 0;
+let phase = 'select', score = 0, who = 0;
+const picks = document.getElementById('picks'), pickTitle = document.getElementById('picktitle');
 function render() {
-  if (phase === 'select') { go.textContent = '시작!'; go.disabled = false; }
+  const sel = phase === 'select';
+  picks.style.display = sel ? 'flex' : 'none'; pickTitle.style.display = sel ? 'block' : 'none';
+  go.style.display = sel ? 'none' : 'block';
+  document.getElementById('pick0').classList.toggle('on', who === 0);
+  document.getElementById('pick1').classList.toggle('on', who === 1);
+  if (sel) { go.textContent = '시작!'; go.disabled = false; }
   else if (phase === 'playing') { go.textContent = `${score}점`; go.disabled = true; }
   else { go.textContent = `끝! ${score}점 · 다시 하기`; go.disabled = false; }
   grabBtn.classList.toggle('off', phase !== 'playing');
@@ -61,6 +75,8 @@ go.addEventListener('pointerdown', () => {
   if (phase === 'select') send({ type: 'h-start' });
   else if (phase === 'over') send({ type: 'h-reset' });
 });
+
+[0, 1].forEach((i) => document.getElementById('pick' + i).addEventListener('pointerdown', () => { unlock(); send({ type: 'h-pick', who: i }); }));
 
 // ===== 진동 (안드로이드 폰에서 돼요, 아이폰은 웹 진동이 없어요) =====
 const vib = document.getElementById('vib');
@@ -162,7 +178,7 @@ const bfill = document.getElementById('bfill'), carryEl = document.getElementByI
 ws.onopen = () => send({ type: 'h-hello' });
 ws.onmessage = (e) => {
   let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-  if (m.type === 'h-state') { phase = m.phase; score = m.score; render(); }
+  if (m.type === 'h-state') { phase = m.phase; score = m.score; if (m.who === 0 || m.who === 1) who = m.who; render(); }
   if (m.type === 'h-rig') {
     bfill.style.width = (m.breath * 100) + '%';
     bfill.classList.toggle('low', m.breath < 0.25);
