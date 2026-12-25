@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>감귤 받기 조종기</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(160deg, #ffcf6b, #e2761b); font-family: sans-serif; }
+  #hint { position: fixed; top: 10px; width: 100%; text-align: center; color: #eef7ff; font-size: 15px; }
+
+  #go { position: fixed; top: 9vh; left: 50%; transform: translateX(-50%); min-width: 40vmin; padding: 2.5vmin 5vmin;
+        border-radius: 999px; border: 4px solid #fff3b0; background: linear-gradient(#ffd23f, #f29d00);
+        color: #3a2500; font-size: 5.5vmin; font-weight: bold; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
+  #go:disabled { background: rgba(20, 40, 90, .45); border-color: rgba(255,255,255,.25); color: #fff; }
+  #vib { position: fixed; top: 9vh; right: 4vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #e3f2ff; background: rgba(20, 40, 90, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
+  #vib.on { background: #ff5f7e; border-color: #ffd6df; box-shadow: 0 0 14px rgba(255,95,126,.8); }
+
+  #base { position: fixed; left: 8vw; bottom: 10vh; width: 40vmin; height: 40vmin; border-radius: 50%;
+          background: rgba(20, 40, 90, .4); border: 4px solid rgba(255,255,255,.35); }
+  #stick { position: absolute; left: 50%; top: 50%; width: 50%; height: 50%; margin: -25% 0 0 -25%;
+           border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff9db0, #e0304f);
+           box-shadow: 0 6px 14px rgba(0,0,0,.45); border: 3px solid #fff; }
+
+  #base { left: 50%; margin-left: -30vmin; width: 60vmin; height: 30vmin; border-radius: 15vmin; }
+  #stick { width: 26vmin; height: 26vmin; margin: -13vmin 0 0 -13vmin; background: radial-gradient(circle at 35% 30%, #ffd08a, #f07a12); }
+  #picktitle { position: fixed; top: 24vh; width: 100%; text-align: center; color: #fff; font-size: 6vmin; font-weight: bold; display: none; text-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  #picks { position: fixed; top: 36vh; left: 0; right: 0; display: none; justify-content: center; gap: 6vw; }
+  #picks button { width: 30vmin; padding: 3vmin 0; border-radius: 4vmin; border: 5px solid #fff; font-size: 6vmin; font-weight: bold; color: #3a2500; box-shadow: 0 6px 14px rgba(0,0,0,.35); }
+  #pick0 { background: linear-gradient(#ffc2c8, #f58f9c); }
+  #pick1 { background: linear-gradient(#cfe6ff, #8fb8ef); }
+  #picks button.on { outline: 6px solid #fff3b0; transform: scale(1.06); }
+</style>
+</head>
+<body>
+<div id="hint">폰을 가로로 눕혀서 쓰세요 · 조이스틱을 좌우로 밀어 바구니 옮기기</div>
+<button id="go">시작!</button>
+<button id="vib">진동 켬</button>
+<div id="base"><div id="stick"></div></div>
+<div id="picktitle">누구랑 귤을 받을까요?</div>
+<div id="picks"><button id="pick0">소녀</button><button id="pick1">소년</button></div>
+
+<script>
+const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+// ===== 고르기 / 시작 / 다시 하기 =====
+const go = document.getElementById('go');
+const picks = document.getElementById('picks'), pickTitle = document.getElementById('picktitle');
+const base = document.getElementById('base');
+let phase = 'select', score = 0, who = 0;
+function render() {
+  const sel = phase === 'select';
+  picks.style.display = sel ? 'flex' : 'none';
+  pickTitle.style.display = sel ? 'block' : 'none';
+  base.style.display = sel ? 'none' : 'block';
+  document.getElementById('pick0').classList.toggle('on', who === 0);
+  document.getElementById('pick1').classList.toggle('on', who === 1);
+  if (sel) { go.textContent = '시작!'; go.disabled = false; }
+  else if (phase === 'playing') { go.textContent = `귤 ${score}개`; go.disabled = true; }
+  else { go.textContent = `끝! ${score}개 · 다시 하기`; go.disabled = false; }
+}
+[0, 1].forEach((i) => document.getElementById('pick' + i).addEventListener('pointerdown', () => { who = i; render(); send({ type: 'g-pick', who: i }); }));
+go.addEventListener('pointerdown', () => {
+  if (phase === 'select') send({ type: 'g-start' });
+  else if (phase === 'over') send({ type: 'g-reset' });
+});
+
+// ===== 진동 (안드로이드 폰에서 돼요, 아이폰은 웹 진동이 없어요) =====
+const vib = document.getElementById('vib');
+const canVibrate = typeof navigator.vibrate === 'function';
+let vibOn = canVibrate && localStorage.getItem('gyulVib') !== 'off';
+const BUZZ = { catch: [30], rare: [40, 40, 90], rotten: [180] };
+const vibrate = (p) => { if (vibOn) { try { navigator.vibrate(p); } catch (e) {} } };
+function renderVib() {
+  if (!canVibrate) { vib.textContent = '진동 안 됨'; vib.disabled = true; return; }
+  vib.textContent = vibOn ? '진동 켬' : '진동 끔';
+  vib.classList.toggle('on', vibOn);
+}
+vib.addEventListener('pointerdown', () => {
+  vibOn = !vibOn;
+  localStorage.setItem('gyulVib', vibOn ? 'on' : 'off');
+  if (vibOn) navigator.vibrate(60); else navigator.vibrate(0);
+  renderVib();
+});
+renderVib();
+
+// ===== 조이스틱 (좌우로만, 민 만큼 빨리 걸어요) =====
+const stick = document.getElementById('stick');
+let activeId = null, lastX = 0, lastSend = 0, pending = null;
+function sendMove(x, force) {
+  const now = performance.now();
+  if (!force && now - lastSend < 50) { pending = x; return; }
+  pending = null; lastSend = now;
+  if (x === lastX && !force) return;
+  lastX = x;
+  send({ type: 'g-move', x });
+}
+setInterval(() => { if (pending !== null) sendMove(pending, false); }, 50);
+function setStick(clientX) {
+  const r = base.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const max = r.width / 2 - r.height / 2;
+  let dx = Math.max(-max, Math.min(max, clientX - cx));
+  stick.style.transform = `translate(${dx}px, 0)`;
+  let x = dx / max;
+  if (Math.abs(x) < 0.12) x = 0;
+  sendMove(+x.toFixed(2), false);
+}
+function release() {
+  activeId = null;
+  stick.style.transform = 'translate(0, 0)';
+  sendMove(0, true);
+}
+base.addEventListener('pointerdown', (e) => { activeId = e.pointerId; base.setPointerCapture(e.pointerId); setStick(e.clientX); });
+base.addEventListener('pointermove', (e) => { if (e.pointerId === activeId) setStick(e.clientX); });
+base.addEventListener('pointerup', (e) => { if (e.pointerId === activeId) release(); });
+base.addEventListener('pointercancel', (e) => { if (e.pointerId === activeId) release(); });
+addEventListener('contextmenu', (e) => e.preventDefault());
+
+ws.onopen = () => send({ type: 'g-hello' });
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.type === 'g-state') { phase = m.phase; score = m.score; if (m.who === 0 || m.who === 1) who = m.who; render(); }
+  if (m.type === 'g-buzz' && BUZZ[m.kind]) vibrate(BUZZ[m.kind]);
+};
+render();
+</script>
+</body>
+</html>
