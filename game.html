@@ -88,12 +88,11 @@ function box(w, h, d, x, y, z, mat = blue) {
   return m;
 }
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-  box(0.8, H + 2, 0.8, sx * (W / 2 + 0.6), (H + 2) / 2 - 1.2, sz * (D / 2 + 0.6));
+  box(0.8, H + 0.8 - FLOOR_Y, 0.8, sx * (W / 2 + 0.6), (H + 0.8 + FLOOR_Y) / 2, sz * (D / 2 + 0.6));
 }
 box(W + 2.4, 0.8, D + 1.8, 0, H + 0.4, 0);
 // 받침대: 기계 몸통 아래를 바닥까지 채운다
-box(W + 2.4, -1.3 - FLOOR_Y, D + 2.0, 0, (FLOOR_Y - 1.3) / 2, 0,
-  new THREE.MeshStandardMaterial({ color: 0x23457f, roughness: 0.5, metalness: 0.3 }));
+box(W + 2.4, -1.3 - FLOOR_Y, D + 1.8, 0, (FLOOR_Y - 1.3) / 2, 0);
 
 // ===== 투입구 위치 =====
 const BIN = { x: -W / 2 + 1.6, z: D / 2 - 1.3, w: 2.6, d: 2.2, h: 5.5 };
