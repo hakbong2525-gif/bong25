@@ -11,6 +11,16 @@
   #hud { position: fixed; top: 16px; left: 24px; color: #fff; font: bold 38px sans-serif; text-shadow: 0 2px 8px #000; line-height: 1.35; }
   #clock { position: relative; width: 150px; height: 150px; margin-bottom: 8px; }
   #clock span { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font: bold 64px sans-serif; color: #fff; text-shadow: 0 2px 8px #000; }
+  #hud .row { display: flex; align-items: center; gap: 18px; }
+  #collect { display: grid; grid-template-columns: repeat(6, 44px); gap: 4px; }
+  #collect .slot { position: relative; width: 44px; height: 44px; border-radius: 10px; background: rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; }
+  #collect .slot img { width: 38px; height: 38px; object-fit: contain; opacity: .2; filter: grayscale(1); }
+  #collect .slot.got { background: rgba(255,210,63,.22); }
+  #collect .slot.got img { opacity: 1; filter: none; }
+  #collect .slot b { position: absolute; right: -4px; bottom: -6px; font: bold 15px sans-serif; color: #ffd23f; text-shadow: 0 1px 3px #000; }
+  #collect .slot.pop { animation: slotpop .35s; }
+  @keyframes slotpop { 0% { transform: scale(1); } 50% { transform: scale(1.45); } 100% { transform: scale(1); } }
+  .flyer { position: fixed; z-index: 5; pointer-events: none; object-fit: contain; transition: left .6s cubic-bezier(.5,0,.8,.4), top .6s cubic-bezier(.3,-0.6,.8,1), width .6s, height .6s; }
   #result { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); color: #ffd23f; font: bold 90px sans-serif; text-shadow: 0 4px 16px #000; text-align: center; display: none; }
 </style>
 <script type="importmap">
@@ -23,7 +33,7 @@
 </head>
 <body>
 <div id="msg">GET!</div>
-<div id="hud"><div id="clock"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="rgba(13,22,38,.75)" stroke="rgba(255,255,255,.2)" stroke-width="12"/><circle id="ring" cx="75" cy="75" r="62" fill="none" stroke="#ffd23f" stroke-width="12" stroke-linecap="round" stroke-dasharray="389.56" stroke-dashoffset="0" transform="rotate(-90 75 75)"/></svg><span id="time">30</span></div><div>구슬 <span id="score">0</span>개</div></div>
+<div id="hud"><div id="clock"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="rgba(13,22,38,.75)" stroke="rgba(255,255,255,.2)" stroke-width="12"/><circle id="ring" cx="75" cy="75" r="62" fill="none" stroke="#ffd23f" stroke-width="12" stroke-linecap="round" stroke-dasharray="389.56" stroke-dashoffset="0" transform="rotate(-90 75 75)"/></svg><span id="time">30</span></div><div class="row"><div>구슬 <span id="score">0</span>개</div><div id="collect"></div></div></div>
 <div id="result"></div>
 <div id="qr"><img src="/qr" width="150"><p>폰으로 찍어요</p></div>
 
@@ -271,6 +281,55 @@ const animalTex = ANIMALS.map((a, i) => {
   img.src = 'data:image/webp;base64,' + a.d;
   return tex;
 });
+// ===== 수집 칸: 점수 옆에 열두 동물 자리 =====
+const collectEl = document.getElementById('collect');
+const slots = ANIMALS.map((a) => {
+  const el = document.createElement('div');
+  el.className = 'slot';
+  el.title = a.n;
+  const im = document.createElement('img');
+  im.src = 'data:image/webp;base64,' + a.d;
+  im.alt = a.n;
+  const cnt = document.createElement('b');
+  el.append(im, cnt);
+  collectEl.appendChild(el);
+  return { el, cnt, n: 0 };
+});
+function resetCollection() {
+  for (const s of slots) { s.n = 0; s.el.classList.remove('got', 'pop'); s.cnt.textContent = ''; }
+  document.querySelectorAll('.flyer').forEach((f) => f.remove());
+}
+// 동물 그림을 화면 위치에서 수집 칸까지 슉 날려 보낸다
+function flyToSlot(k, sprite) {
+  const toScreen = (v) => {
+    const q = v.clone().project(camera);
+    return { x: (q.x + 1) / 2 * innerWidth, y: (1 - q.y) / 2 * innerHeight };
+  };
+  const c = toScreen(sprite.position);
+  const top = toScreen(sprite.position.clone().add(new THREE.Vector3(0, sprite.scale.y / 2, 0)));
+  const hh = Math.max(20, (c.y - top.y) * 2);
+  const f = document.createElement('img');
+  f.className = 'flyer';
+  f.src = 'data:image/webp;base64,' + ANIMALS[k].d;
+  f.style.width = hh + 'px'; f.style.height = hh + 'px';
+  f.style.left = (c.x - hh / 2) + 'px'; f.style.top = (c.y - hh / 2) + 'px';
+  document.body.appendChild(f);
+  const r = slots[k].el.getBoundingClientRect();
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    f.style.left = r.left + 3 + 'px'; f.style.top = r.top + 3 + 'px';
+    f.style.width = '38px'; f.style.height = '38px';
+  }));
+  setTimeout(() => {
+    if (!f.isConnected) return;
+    f.remove();
+    const s = slots[k];
+    s.n++;
+    s.el.classList.add('got');
+    s.cnt.textContent = s.n > 1 ? '×' + s.n : '';
+    s.el.classList.remove('pop'); void s.el.offsetWidth; s.el.classList.add('pop');
+  }, 650);
+}
+
 const balls = [];
 const R = 0.9;
 const ballGeo = new THREE.SphereGeometry(R, 40, 28);
@@ -431,6 +490,7 @@ function resetGame() {
   balls.length = 0;
   for (const e of pops) { scene.remove(e.sprite); for (const h of e.halves) scene.remove(h.m); }
   pops.length = 0;
+  resetCollection();
   spawnBalls();
   claw.held = null;
   claw.state = 'idle';
@@ -603,7 +663,7 @@ function crackBall(b) {
   sprite.position.set(x, y, z + 0.3);
   sprite.scale.set(0.01, 0.01, 1);
   scene.add(sprite);
-  pops.push({ halves, sprite, aspect: info.aspect, x, z, t0: performance.now() });
+  pops.push({ halves, sprite, k: b.k, aspect: info.aspect, x, z, t0: performance.now(), flown: false });
 }
 
 function updatePops() {
@@ -631,11 +691,15 @@ function updatePops() {
     const hgt = Math.max(0.01, 2.6 * back);
     e.sprite.scale.set(hgt * e.aspect, hgt, 1);
     e.sprite.position.y = FLOOR_Y + 0.2 + hgt / 2 + Math.max(0, Math.sin(Math.min(1, t / 0.6) * Math.PI)) * 0.8;
-    // 잠깐 보여 준 뒤 천천히 사라진다
-    const fade = t > 2.0 ? Math.max(0, 1 - (t - 2.0) / 0.6) : 1;
-    e.sprite.material.opacity = fade;
+    // 잠깐 보여 준 뒤 동물은 점수 옆 수집 칸으로 슉 날아가고, 껍질은 사라진다
+    if (t > 1.1 && !e.flown) {
+      e.flown = true;
+      flyToSlot(e.k, e.sprite);
+      scene.remove(e.sprite);
+    }
+    const fade = t > 1.1 ? Math.max(0, 1 - (t - 1.1) / 0.6) : 1;
     for (const h of e.halves) h.m.material.opacity = fade;
-    if (t > 2.6) {
+    if (t > 1.8) {
       scene.remove(e.sprite);
       for (const h of e.halves) scene.remove(h.m);
       pops.splice(i, 1);
