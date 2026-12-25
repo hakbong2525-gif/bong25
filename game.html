@@ -36,8 +36,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1626);
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
-camera.position.set(0, 9, 34);
-camera.lookAt(0, 9, 0);
+// 카메라를 조금 낮게 두어 구슬 나오는 곳이 화면에서 더 위에 보이게 한다
+const CAM_Y = 7.5;
+camera.position.set(0, CAM_Y, 35.5);
+camera.lookAt(0, CAM_Y, 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -60,18 +62,20 @@ sun.position.set(8, 22, 14);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
-sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -4;
+sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -7;
 scene.add(sun);
 
 // ===== 기계 크기 =====
 const W = 10, H = 16, D = 6;
+// 방 바닥 높이 (기계 아래 받침대를 더 높여서 구슬 나오는 곳이 바닥에서 떨어져 있게)
+const FLOOR_Y = -3.7;
 
 const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(80, 40),
   new THREE.MeshStandardMaterial({ color: 0x15213a, roughness: 0.5, metalness: 0.3 })
 );
 floor.rotation.x = -Math.PI / 2;
-floor.position.y = -1.2;
+floor.position.y = FLOOR_Y;
 floor.receiveShadow = true;
 scene.add(floor);
 
@@ -87,6 +91,9 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   box(0.8, H + 2, 0.8, sx * (W / 2 + 0.6), (H + 2) / 2 - 1.2, sz * (D / 2 + 0.6));
 }
 box(W + 2.4, 0.8, D + 1.8, 0, H + 0.4, 0);
+// 받침대: 기계 몸통 아래를 바닥까지 채운다
+box(W + 2.4, -1.3 - FLOOR_Y, D + 2.0, 0, (FLOOR_Y - 1.3) / 2, 0,
+  new THREE.MeshStandardMaterial({ color: 0x23457f, roughness: 0.5, metalness: 0.3 }));
 
 // ===== 투입구 위치 =====
 const BIN = { x: -W / 2 + 1.6, z: D / 2 - 1.3, w: 2.6, d: 2.2, h: 5.5 };
@@ -203,6 +210,20 @@ binEdge.position.copy(binMesh.position);
 scene.add(binEdge);
 
 const OUT = { x: BIN.x, y: -0.2, z: BODY_Z1 - 1.0 };
+
+// 구슬 나오는 곳의 받침판과 방 바닥 (나온 구슬만 부딪힌다)
+const outMat = new CANNON.Material('out');
+world.addContactMaterial(new CANNON.ContactMaterial(ballMat, outMat, { friction: 0.3, restitution: 0.4 }));
+const OUT_GROUP = 4, OUT_BALL = 2;
+const tray = new CANNON.Body({ mass: 0, material: outMat, collisionFilterGroup: OUT_GROUP, collisionFilterMask: OUT_BALL });
+tray.addShape(new CANNON.Box(new CANNON.Vec3(BIN.w / 2, 0.1, (BODY_Z1 - BZ0) / 2)));
+tray.position.set(BIN.x, -1.2, (BZ0 + BODY_Z1) / 2);
+world.addBody(tray);
+const roomFloor = new CANNON.Body({ mass: 0, material: outMat, collisionFilterGroup: OUT_GROUP, collisionFilterMask: OUT_BALL });
+roomFloor.addShape(new CANNON.Plane());
+roomFloor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+roomFloor.position.set(0, FLOOR_Y, 0);
+world.addBody(roomFloor);
 
 // ===== 유리구슬 =====
 const palette = [0xe85d4a, 0x2fb5a8, 0x3b7dd8, 0xf2a03d, 0x9bd36b, 0xb48cf2, 0xeeeeee];
@@ -470,8 +491,9 @@ function updateClaw() {
   }
 }
 
-// 놓은 구슬: 구멍으로 떨어져 꺼내는 칸에 멈춘다. 게임 중일 때만 점수가 오른다.
+// 놓은 구슬: 구멍으로 떨어져 나오는 곳으로 굴러 나와 바닥에 떨어진다. 게임 중일 때만 점수가 오른다.
 function updateDropped() {
+  const now = performance.now();
   for (const b of balls) {
     if (!b.dropped || b.gone) continue;
     const p = b.body.position;
@@ -482,11 +504,13 @@ function updateDropped() {
     }
 
     if (!b.landedAt && p.y < OUT.y) {
-      b.landedAt = performance.now();
-      b.body.velocity.set(0, 0, 0);
-      b.body.position.set(OUT.x, OUT.y, OUT.z);
-      b.body.type = CANNON.Body.STATIC;
-      b.body.updateMassProperties();
+      b.landedAt = now;
+      // 받침판 위에서 앞으로 굴러 나가게 한다
+      b.body.position.set(OUT.x, OUT.y, BIN.z);
+      b.body.velocity.set((Math.random() - 0.5) * 0.6, 0, 3.5);
+      b.body.angularVelocity.set(3.5 / R, 0, 0);
+      b.body.collisionFilterGroup = OUT_BALL;
+      b.body.collisionFilterMask = OUT_GROUP;
       showMsg('GET!');
       if (game.phase !== 'ready') {
         game.score++; if (game.phase === 'over') resultEl.innerHTML = '끝!<br>' + game.score + '개';
@@ -495,10 +519,25 @@ function updateDropped() {
       }
     }
 
-    if (b.landedAt && performance.now() - b.landedAt > 2000) {
-      b.gone = true;
-      scene.remove(b.mesh);
-      world.removeBody(b.body);
+    // 바닥에 닿으면 금방 멈추게 한다
+    if (b.landedAt && !b.onFloor && p.y < FLOOR_Y + R + 0.3) {
+      b.onFloor = true;
+      b.body.linearDamping = 0.9;
+      b.body.angularDamping = 0.9;
+    }
+
+    // 바닥에서 잠깐 보여 준 뒤 천천히 사라진다
+    if (b.landedAt) {
+      const age = now - b.landedAt;
+      if (age > 2200) {
+        b.mesh.material.transparent = true;
+        b.mesh.material.opacity = Math.max(0, 1 - (age - 2200) / 600);
+      }
+      if (age > 2800) {
+        b.gone = true;
+        scene.remove(b.mesh);
+        world.removeBody(b.body);
+      }
     }
   }
   for (let i = balls.length - 1; i >= 0; i--) {
@@ -528,7 +567,7 @@ function loop() {
   }
   const t = performance.now() / 5000;
   camera.position.x = Math.sin(t) * 1.2;
-  camera.lookAt(0, 9, 0);
+  camera.lookAt(0, CAM_Y, 0);
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
