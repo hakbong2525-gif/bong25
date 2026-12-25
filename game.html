@@ -12,12 +12,12 @@
   #clock { position: relative; width: 150px; height: 150px; }
   #clock span { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font: bold 64px sans-serif; color: #fff; text-shadow: 0 2px 8px #000; }
   #hud { display: flex; align-items: center; gap: 18px; }
-  #collect { display: grid; grid-template-columns: repeat(6, 44px); gap: 4px; }
-  #collect .slot { position: relative; width: 44px; height: 44px; border-radius: 10px; background: rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; }
-  #collect .slot img { width: 38px; height: 38px; object-fit: contain; opacity: .2; filter: grayscale(1); }
+  #collect { display: grid; grid-template-columns: repeat(6, 68px); gap: 6px; }
+  #collect .slot { position: relative; width: 68px; height: 68px; border-radius: 12px; background: rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; }
+  #collect .slot img { width: 60px; height: 60px; object-fit: contain; opacity: .2; filter: grayscale(1); }
   #collect .slot.got { background: rgba(255,210,63,.22); }
   #collect .slot.got img { opacity: 1; filter: none; }
-  #collect .slot b { position: absolute; right: -4px; bottom: -6px; font: bold 15px sans-serif; color: #ffd23f; text-shadow: 0 1px 3px #000; }
+  #collect .slot b { position: absolute; right: -4px; bottom: -6px; font: bold 20px sans-serif; color: #ffd23f; text-shadow: 0 1px 3px #000; }
   #collect .slot.pop { animation: slotpop .35s; }
   @keyframes slotpop { 0% { transform: scale(1); } 50% { transform: scale(1.45); } 100% { transform: scale(1); } }
   .flyer { position: fixed; z-index: 5; pointer-events: none; object-fit: contain; transition: left .6s cubic-bezier(.5,0,.8,.4), top .6s cubic-bezier(.3,-0.6,.8,1), width .6s, height .6s; }
@@ -32,7 +32,7 @@
 </script>
 </head>
 <body>
-<div id="msg">GET!</div>
+<div id="msg"></div>
 <div id="hud"><div id="clock"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="rgba(13,22,38,.75)" stroke="rgba(255,255,255,.2)" stroke-width="12"/><circle id="ring" cx="75" cy="75" r="62" fill="none" stroke="#ffd23f" stroke-width="12" stroke-linecap="round" stroke-dasharray="389.56" stroke-dashoffset="0" transform="rotate(-90 75 75)"/></svg><span id="time">60</span></div><div id="collect"></div><div style="display:none">구슬 <span id="score">0</span>개</div></div>
 <div id="result"></div>
 <div id="qr"><img src="/qr" width="150"><p>폰으로 찍어요</p></div>
@@ -316,8 +316,8 @@ function flyToSlot(k, sprite) {
   document.body.appendChild(f);
   const r = slots[k].el.getBoundingClientRect();
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    f.style.left = r.left + 3 + 'px'; f.style.top = r.top + 3 + 'px';
-    f.style.width = '38px'; f.style.height = '38px';
+    f.style.left = r.left + 4 + 'px'; f.style.top = r.top + 4 + 'px';
+    f.style.width = '60px'; f.style.height = '60px';
   }));
   setTimeout(() => {
     if (!f.isConnected) return;
@@ -595,6 +595,14 @@ function updateClaw() {
     const b = claw.held.body;
     b.position.set(claw.x, claw.y - 2.4, claw.z);
     b.velocity.set(0, 0, 0);
+    // 집게에 잡힌 구슬은 빙글빙글 돌지 않게 하고, 동물 그림이 앞을 보도록 천천히 바로 세운다
+    b.angularVelocity.set(0, 0, 0);
+    const q = b.quaternion, s = 0.15;
+    let w = q.w, x = q.x, y = q.y, z = q.z;
+    if (w < 0) { w = -w; x = -x; y = -y; z = -z; }
+    w += (1 - w) * s; x -= x * s; y -= y * s; z -= z * s;
+    const len = Math.hypot(w, x, y, z);
+    q.set(x / len, y / len, z / len, w / len);
   }
 }
 
@@ -618,7 +626,6 @@ function updateDropped() {
       b.body.angularVelocity.set(3.5 / R, 0, 0);
       b.body.collisionFilterGroup = OUT_BALL;
       b.body.collisionFilterMask = OUT_GROUP;
-      showMsg('GET!');
       if (game.phase !== 'ready') {
         game.score++; if (game.phase === 'over') resultEl.innerHTML = '끝!<br>' + game.score + '개';
         scoreEl.textContent = game.score;
