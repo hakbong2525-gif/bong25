@@ -15,8 +15,6 @@
   #go:disabled { background: rgba(20, 60, 90, .45); border-color: rgba(255,255,255,.25); color: #fff; }
   #vib { position: fixed; top: 9vh; right: 4vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #e3f6ff; background: rgba(20, 60, 90, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
   #vib.on { background: #ff5f7e; border-color: #ffd6df; box-shadow: 0 0 14px rgba(255,95,126,.8); }
-  #swap { position: fixed; top: 9vh; left: 4vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #e3f6ff; background: rgba(20, 60, 90, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
-  #swap.down { background: #48a8fb; }
 
   /* 왼쪽: 쏘기 */
   #fire { position: fixed; left: 8vw; bottom: 11vh; width: 38vmin; height: 38vmin; border-radius: 50%;
@@ -39,7 +37,6 @@
 <body>
 <div id="hint">폰을 가로로 눕혀서 쓰세요 · 왼쪽은 쏘기, 오른쪽은 총 각도</div>
 <button id="go">시작!</button>
-<button id="swap">방울 바꾸기</button>
 <button id="vib">진동 켬</button>
 <button id="fire" class="big">쏘기!</button>
 <div id="angle"><div id="alabel">◀ 각도 ▶</div><div id="track"></div><div id="knob">⇧</div></div>
@@ -91,10 +88,6 @@ const up = () => fireBtn.classList.remove('down');
 fireBtn.addEventListener('pointerup', up);
 fireBtn.addEventListener('pointercancel', up);
 
-const swapBtn = document.getElementById('swap');
-swapBtn.addEventListener('pointerdown', () => { swapBtn.classList.add('down'); send({ type: 'd-swap' }); });
-swapBtn.addEventListener('pointerup', () => swapBtn.classList.remove('down'));
-swapBtn.addEventListener('pointercancel', () => swapBtn.classList.remove('down'));
 
 // ===== 오른쪽: 각도 (가운데가 똑바로 위, 끝까지 밀면 약 72도) =====
 const box = document.getElementById('angle');

@@ -52,11 +52,10 @@
 <button id="sound" title="소리">🔊</button>
 <div id="start"><h1>풍선 다트</h1><button id="startBtn">시작!</button>
 <p>폰으로 QR을 찍으면 조종기가 열려요.<br>
-오른쪽으로 총 각도를 맞추고, 왼쪽 쏘기 버튼으로 방울을 쏘아요.<br>
+오른쪽으로 총 각도를 맞추고, 왼쪽 쏘기 버튼으로 물방울을 쏘아요.<br>
 풍선을 터뜨리면 숨은 띠 동물이 나와요! 열두 마리를 다 모아 보세요.<br>
-같은 색 방울로 맞히면 둘레의 같은 색 풍선까지 한꺼번에 펑!<br>
 ✨ 황금 풍선은 아직 없는 동물이 꼭 나오고, ⛈ 먹구름 풍선은 피하세요.<br>
-(화면을 누르거나 ← → 키와 스페이스로도 돼요 · 다음 방울을 누르면 바꿔요)</p></div>
+(화면을 누르거나 ← → 키와 스페이스로도 돼요)</p></div>
 <div id="result"></div>
 <div id="qr"><img id="qrimg" alt=""><p>폰으로 찍어요</p></div>
 
@@ -162,8 +161,7 @@ const SFX = {
   pop: (n) => tone(700 + Math.min(n, 8) * 60, 0.12, 'square', 0.08, 1300),
   fresh: () => { [660, 880, 1100].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'triangle', 0.12), i * 80)); },
   bomb: () => tone(160, 0.45, 'sawtooth', 0.13, 50),
-  clear: () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'triangle', 0.14), i * 120)); },
-  swap: () => tone(440, 0.08, 'sine', 0.08, 620)
+  clear: () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'triangle', 0.14), i * 120)); }
 };
 
 // ===== 수집 칸 =====
@@ -274,15 +272,10 @@ function seedBalloons() {
 const MAX_ANG = 1.25;                 // 좌우로 약 72도까지
 const gun = { ang: 0, target: 0, recoil: 0, stun: 0 };
 const keys = { l: 0, r: 0 };
-let current = 0, next = 0;            // 지금 장전된 방울 색, 다음 방울 색
+const AMMO = 4;                       // 물방울 탄은 보내 주신 파란 그림 그대로
 const shots = [];
 let reloadT = 0;
 const RELOAD = 0.32;
-function newColor() {
-  // 화면에 있는 풍선 색 가운데에서 고른다 (같은 색 맞히기를 노릴 수 있게)
-  const live = balloons.filter((b) => b.type === 'normal' && b.y * ch < lineY).map((b) => b.ci);
-  return live.length && Math.random() < 0.8 ? pick(live) : Math.floor(Math.random() * COLORS.length);
-}
 function muzzle() {
   const len = gunH * 0.85;
   return { x: pivotX + Math.sin(gun.ang) * len, y: pivotY - Math.cos(gun.ang) * len };
@@ -292,17 +285,11 @@ function fire() {
   if (game.phase !== 'playing' || reloadT > 0 || gun.stun > 0 || shots.length >= 2) return;
   const m = muzzle();
   const sp = 1500 * unit;
-  shots.push({ x: m.x, y: m.y, vx: Math.sin(gun.ang) * sp, vy: -Math.cos(gun.ang) * sp, ci: current, trail: [] });
-  current = next; next = newColor();
+  shots.push({ x: m.x, y: m.y, vx: Math.sin(gun.ang) * sp, vy: -Math.cos(gun.ang) * sp, ci: AMMO });
   reloadT = RELOAD;
   gun.recoil = 1;
   SFX.shoot();
   buzz('shot');
-}
-function swapShot() {
-  if (game.phase !== 'playing') return;
-  const t = current; current = next; next = t;
-  SFX.swap();
 }
 
 // ===== 효과 =====
@@ -358,20 +345,8 @@ function hitBalloon(s, b) {
   if (b.type === 'cloud') { popBalloon(b, false); return; }
   combo++;
   showCombo();
-  const same = b.type === 'normal' && b.ci === s.ci;
   popBalloon(b, false);
   if (combo >= 2) floatText(combo + ' 콤보!', p0.x + 40 * unit, p0.y - 75 * unit, '#e8505b', 26);
-  if (same) {
-    // 같은 색이면 둘레의 같은 색 풍선까지 함께 터진다 (최대 3개 더)
-    const near = balloons
-      .filter((o) => o.type === 'normal' && o.ci === b.ci && o.y * ch < lineY)
-      .map((o) => { const q = balloonPos(o); return { o, d: Math.hypot(q.x - p0.x, q.y - p0.y) }; })
-      .filter((v) => v.d < 260 * unit)
-      .sort((a, c) => a.d - c.d)
-      .slice(0, 3);
-    floatText('같은 색!', p0.x, p0.y - 115 * unit, COLORS[b.ci].dark, 34);
-    near.forEach((v, n) => setTimeout(() => { if (game.phase === 'playing') popBalloon(v.o, true); }, 120 * (n + 1)));
-  }
 }
 
 // ===== 게임 규칙: 1분(60초) 동안 열두 띠 동물을 모아라 =====
@@ -398,7 +373,6 @@ function startGame() {
   game.cleared = false;
   game.startAt = performance.now();
   combo = 0; showCombo();
-  current = newColor(); next = newColor();
   startEl.style.display = 'none';
   resultEl.style.display = 'none';
   broadcast();
@@ -448,7 +422,6 @@ function command(m) {
   else if (m.type === 'd-reset') { if (game.phase === 'over') resetGame(); }
   else if (m.type === 'd-angle') { const a = Math.max(-1, Math.min(1, +m.a || 0)); gun.target = a * MAX_ANG; }
   else if (m.type === 'd-fire') { if (game.phase === 'ready') startGame(); else fire(); }
-  else if (m.type === 'd-swap') swapShot();
 }
 if (ws) ws.onmessage = (e) => { try { command(JSON.parse(e.data)); } catch (err) {} };
 
@@ -456,7 +429,6 @@ document.getElementById('startBtn').addEventListener('pointerdown', (e) => { e.s
 addEventListener('keydown', (e) => {
   if (e.code === 'ArrowLeft') keys.l = 1;
   else if (e.code === 'ArrowRight') keys.r = 1;
-  else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { if (!e.repeat) swapShot(); }
   else if (e.code === 'Space' || e.code === 'Enter') {
     if (e.repeat) { e.preventDefault(); return; }
     if (game.phase === 'ready') startGame();
@@ -473,18 +445,15 @@ function aimAt(x, y) {
   const a = Math.atan2(x - pivotX, pivotY - y);
   gun.target = Math.max(-MAX_ANG, Math.min(MAX_ANG, a));
 }
-function previewPos() { return { x: pivotX - 230 * unit, y: ch - 75 * unit, r: 40 * unit }; }
-// 마우스는 가리키는 쪽으로 총이 돌고, 누르면 쏜다. 다음 방울을 누르면 바꾼다
+// 마우스는 가리키는 쪽으로 총이 돌고, 누르면 쏜다
 cv.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && game.phase === 'playing' && e.clientY < lineY) aimAt(e.clientX, e.clientY); });
 cv.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') touchPlay = true;
   if (game.phase === 'over') { resetGame(); return; }
   if (game.phase !== 'playing') return;
-  const pv = previewPos();
-  if (Math.hypot(e.clientX - pv.x, e.clientY - pv.y) < pv.r * 1.4) { swapShot(); return; }
   if (e.clientY < lineY) { aimAt(e.clientX, e.clientY); gun.ang = gun.target; fire(); }
 });
-cv.addEventListener('contextmenu', (e) => { e.preventDefault(); swapShot(); });
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ===== 움직임 =====
 function updateGun(dt) {
@@ -534,7 +503,6 @@ function updateShots(dt) {
       if (b) { hitBalloon(s, b); done = true; }
       else if (s.y < -r * 2) { combo = 0; showCombo(); done = true; }
     }
-    s.trail.push({ x: s.x, y: s.y }); if (s.trail.length > 8) s.trail.shift();
     if (done) shots.splice(i, 1);
   }
 }
@@ -670,17 +638,6 @@ function drawAimLine() {
   ctx.restore();
 }
 function drawGun() {
-  const pv = previewPos();
-  // 다음 방울
-  ctx.save();
-  ctx.font = `bold ${Math.round(22 * unit)}px sans-serif`; ctx.textAlign = 'center';
-  ctx.fillStyle = '#3d6f7d';
-  ctx.fillText('다음 방울', pv.x, pv.y - pv.r - 14 * unit);
-  ctx.fillStyle = 'rgba(255,255,255,.85)';
-  ctx.beginPath(); ctx.arc(pv.x, pv.y, pv.r * 1.18, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(120,170,185,.5)'; ctx.lineWidth = 3; ctx.stroke();
-  ctx.restore();
-  if (game.phase === 'playing') drawDrop(pv.x + pv.r * 0.12, pv.y + pv.r * 0.1, pv.r * 0.62, next, 1, DROP_DIR);
   // 총 (보내 주신 장난감 총: 평소엔 '위' 모습, 쏘는 순간 '아래' 모습으로 홱 뒤집힌다)
   const kick = gun.recoil * gunH * 0.06;
   const shakeX = gun.stun > 0 ? Math.sin(now() * 60) * 3 : 0;
@@ -698,7 +655,7 @@ function drawGun() {
   if (game.phase === 'playing') {
     const m = muzzle();
     const ready = reloadT <= 0 && gun.stun <= 0;
-    drawDrop(m.x, m.y, shotR() * 1.15 * (ready ? 1 : 0.5 + 0.5 * (1 - reloadT / RELOAD)), current, ready ? 1 : 0.6, gun.ang - Math.PI / 2);
+    drawDrop(m.x, m.y, shotR() * 1.15 * (ready ? 1 : 0.5 + 0.5 * (1 - reloadT / RELOAD)), AMMO, ready ? 1 : 0.6, gun.ang - Math.PI / 2);
   }
   if (gun.stun > 0) {
     ctx.save(); ctx.font = `bold ${Math.round(26 * unit)}px sans-serif`; ctx.textAlign = 'center';
