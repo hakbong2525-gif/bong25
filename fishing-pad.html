@@ -14,6 +14,10 @@
         color: #3a2500; font-size: 5.5vmin; font-weight: bold; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
   #go:disabled { background: rgba(10, 40, 60, .45); border-color: rgba(255,255,255,.25); color: #fff; }
 
+  #vib { position: fixed; top: 10vh; right: 5vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #d6f6ff; background: rgba(10, 40, 60, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
+  #vib.on { background: #ff8a3d; border-color: #ffe0c2; box-shadow: 0 0 14px rgba(255,138,61,.8); }
+  #cast.bite { animation: bitepulse .25s infinite alternate; background: radial-gradient(circle at 35% 30%, #ff9a7a, #e0442a); }
+  @keyframes bitepulse { from { transform: scale(1); } to { transform: scale(1.08); } }
   #base { position: fixed; left: 8vw; bottom: 12vh; width: 38vmin; height: 38vmin; border-radius: 50%;
           background: rgba(10, 40, 60, .35); border: 4px solid rgba(255,255,255,.3); }
   #base::before, #base::after { content: '◀'; position: absolute; top: 50%; transform: translateY(-50%); left: 6%; color: rgba(255,255,255,.6); font-size: 5vmin; }
@@ -29,8 +33,9 @@
 </style>
 </head>
 <body>
-<div id="hint">폰을 가로로 눕혀서 쓰세요 · 내려가는 중에 한 번 더 누르면 감아요</div>
+<div id="hint">폰을 가로로 눕혀서 쓰세요 · 찌가 들어가고 ! 가 뜨면 바로 낚시!</div>
 <button id="go">시작!</button>
+<button id="vib">진동 켬</button>
 <div id="base"><div id="stick"></div></div>
 <button id="cast">낚시!</button>
 
@@ -50,12 +55,43 @@ ws.onopen = () => send({ type: 'f-hello' });
 ws.onmessage = (e) => {
   const m = JSON.parse(e.data);
   if (m.type === 'f-state') { phase = m.phase; score = m.score; render(); }
+  if (m.type === 'f-buzz') onBuzz(m.kind);
 };
 go.addEventListener('pointerdown', () => {
   if (phase === 'ready') send({ type: 'f-start' });
   else if (phase === 'over') send({ type: 'f-reset' });
 });
 render();
+
+// ===== 진동: 입질, 걸렸을 때, 잡았을 때 (안드로이드 폰에서 돼요) =====
+const vib = document.getElementById('vib');
+const canVibrate = typeof navigator.vibrate === 'function';
+let vibOn = canVibrate && localStorage.getItem('fishVib') !== 'off';
+const BUZZ = { bite: [80, 50, 80, 50, 160], hook: [50], catch: [120, 80, 300] };
+function renderVib() {
+  if (!canVibrate) { vib.textContent = '진동 안 됨'; vib.disabled = true; return; }
+  vib.textContent = vibOn ? '진동 켬' : '진동 끔';
+  vib.classList.toggle('on', vibOn);
+}
+vib.addEventListener('pointerdown', () => {
+  vibOn = !vibOn;
+  localStorage.setItem('fishVib', vibOn ? 'on' : 'off');
+  if (vibOn) navigator.vibrate(60);
+  renderVib();
+});
+renderVib();
+const castBtn = document.getElementById('cast');
+let biteTimer = 0;
+function onBuzz(kind) {
+  if (kind === 'bite') {
+    castBtn.classList.add('bite');
+    clearTimeout(biteTimer);
+    biteTimer = setTimeout(() => castBtn.classList.remove('bite'), 1300);
+  } else {
+    castBtn.classList.remove('bite');
+  }
+  if (vibOn && BUZZ[kind]) { try { navigator.vibrate(BUZZ[kind]); } catch (e) {} }
+}
 
 // ===== 조이스틱 (왼쪽 / 오른쪽) =====
 const base = document.getElementById('base');
@@ -84,9 +120,9 @@ base.addEventListener('pointermove', (e) => { if (e.pointerId === activeId) setS
 base.addEventListener('pointerup', (e) => { if (e.pointerId === activeId) release(); });
 base.addEventListener('pointercancel', release);
 
-document.getElementById('cast').addEventListener('pointerdown', () => {
+castBtn.addEventListener('pointerdown', () => {
   send({ type: 'f-cast' });
-  navigator.vibrate && navigator.vibrate(40);
+  if (vibOn) navigator.vibrate(30);
 });
 </script>
 </body>
