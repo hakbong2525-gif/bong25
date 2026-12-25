@@ -571,8 +571,6 @@ function updateClaw() {
         claw.held.body.position.set(BIN.x, claw.y - 2.4, BIN.z);
         claw.held.body.velocity.set(0, 0, 0);
         claw.held = null;
-      } else {
-        showMsg('아쉽다...');
       }
       claw.state = 'idle';
     }
