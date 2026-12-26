@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>김만덕기념관을 지켜라 조종기</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(160deg, #8fd3e0, #3f8fb0); font-family: sans-serif; }
+  #hint { position: fixed; top: 10px; width: 100%; text-align: center; color: #f0fbff; font-size: 15px; }
+
+  #go { position: fixed; top: 9vh; left: 50%; transform: translateX(-50%); min-width: 40vmin; padding: 2.5vmin 5vmin;
+        border-radius: 999px; border: 4px solid #fff3b0; background: linear-gradient(#ffd23f, #f29d00);
+        color: #3a2500; font-size: 5.5vmin; font-weight: bold; box-shadow: 0 6px 14px rgba(0,0,0,.35); }
+  #go:disabled { background: rgba(20, 60, 90, .45); border-color: rgba(255,255,255,.25); color: #fff; }
+  #vib { position: fixed; top: 9vh; right: 4vw; padding: 2vmin 3vmin; border-radius: 999px; border: 3px solid #e3f6ff; background: rgba(20, 60, 90, .45); color: #fff; font-size: 4vmin; font-weight: bold; }
+  #vib.on { background: #ff5f7e; border-color: #ffd6df; box-shadow: 0 0 14px rgba(255,95,126,.8); }
+
+  /* 오른쪽: 쏘기 */
+  #fire { position: fixed; right: 8vw; bottom: 11vh; width: 38vmin; height: 38vmin; border-radius: 50%;
+          border: 6px solid #fff3b0; background: radial-gradient(circle at 35% 30%, #ffd23f, #f08a00);
+          color: #3a2500; font-size: 7vmin; font-weight: bold; box-shadow: 0 8px 18px rgba(0,0,0,.35); }
+  #fire.down { transform: scale(.92); filter: brightness(1.15); }
+  #fire.off { filter: grayscale(.7) brightness(.85); }
+
+  /* 왼쪽: 각도 조절 (손가락을 놓아도 그 각도에 머문다) */
+  #angle { position: fixed; left: 6vw; bottom: 12vh; width: 46vw; height: 30vmin; }
+  #alabel { position: absolute; top: -7vmin; width: 100%; text-align: center; color: #fff; font-size: 4.2vmin; font-weight: bold; }
+  #track { position: absolute; left: 0; right: 0; top: 50%; height: 9vmin; margin-top: -4.5vmin; border-radius: 999px;
+           background: rgba(20, 60, 90, .4); border: 4px solid rgba(255,255,255,.4); }
+  #track:before { content: ''; position: absolute; left: 50%; top: 15%; bottom: 15%; width: 3px; margin-left: -1.5px; background: rgba(255,255,255,.5); }
+  #knob { position: absolute; top: 50%; left: 50%; width: 20vmin; height: 20vmin; margin: -10vmin 0 0 -10vmin; border-radius: 50%;
+          background: radial-gradient(circle at 35% 30%, #7fe3d4, #1a9a8f); border: 4px solid #fff; box-shadow: 0 6px 14px rgba(0,0,0,.35);
+          display: flex; align-items: center; justify-content: center; color: #fff; font-size: 6vmin; font-weight: bold; }
+</style>
+</head>
+<body>
+<div id="hint">폰을 가로로 눕혀서 쓰세요 · 왼쪽은 총 각도, 오른쪽은 쏘기</div>
+<button id="go">시작!</button>
+<button id="vib">진동 켬</button>
+<button id="fire" class="big">쏘기!</button>
+<div id="angle"><div id="alabel">◀ 각도 ▶</div><div id="track"></div><div id="knob">⇧</div></div>
+
+<script>
+const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+// ===== 시작 / 다시 하기 =====
+const go = document.getElementById('go');
+const fireBtn = document.getElementById('fire');
+let phase = 'ready', score = 0, poop = 0;
+function render() {
+  if (phase === 'ready') { go.textContent = '시작!'; go.disabled = false; }
+  else if (phase === 'playing') { go.textContent = `쫓은 새 ${score} · 지붕 똥 ${poop}/10`; go.disabled = true; }
+  else { go.textContent = `끝! 쫓은 새 ${score}마리 · 다시 하기`; go.disabled = false; }
+  fireBtn.classList.toggle('off', phase !== 'playing');
+}
+go.addEventListener('pointerdown', () => {
+  if (phase === 'ready') send({ type: 'mk-start' });
+  else if (phase === 'over') send({ type: 'mk-reset' });
+});
+
+// ===== 진동 (안드로이드 폰에서 돼요, 아이폰은 웹 진동이 없어요) =====
+const vib = document.getElementById('vib');
+const canVibrate = typeof navigator.vibrate === 'function';
+let vibOn = canVibrate && localStorage.getItem('mkVib') !== 'off';
+const BUZZ = { shot: [80], chase: [60, 40, 90], poop: [150], clear: [200, 100, 200, 100, 400] };
+const vibrate = (p) => { if (vibOn) { try { navigator.vibrate(p); } catch (e) {} } };
+function renderVib() {
+  if (!canVibrate) { vib.textContent = '진동 안 됨'; vib.disabled = true; return; }
+  vib.textContent = vibOn ? '진동 켬' : '진동 끔';
+  vib.classList.toggle('on', vibOn);
+}
+vib.addEventListener('pointerdown', () => {
+  vibOn = !vibOn;
+  localStorage.setItem('mkVib', vibOn ? 'on' : 'off');
+  if (vibOn) navigator.vibrate(60); else navigator.vibrate(0);
+  renderVib();
+});
+renderVib();
+
+// ===== 오른쪽: 쏘기 (누르는 그 순간 폰에서 바로 떨린다. 브라우저는 손가락으로 누를 때만 진동을 허락해요) =====
+fireBtn.addEventListener('pointerdown', () => {
+  fireBtn.classList.add('down');
+  if (phase === 'playing') vibrate(BUZZ.shot);
+  send({ type: 'mk-fire' });
+});
+const up = () => fireBtn.classList.remove('down');
+fireBtn.addEventListener('pointerup', up);
+fireBtn.addEventListener('pointercancel', up);
+
+
+// ===== 왼쪽: 각도 (가운데가 똑바로 위, 끝까지 밀면 약 72도) =====
+const box = document.getElementById('angle');
+const knob = document.getElementById('knob');
+let activeId = null, angle = 0, lastSent = null, lastT = 0, pending = false;
+function sendAngle(force) {
+  const t = performance.now();
+  if (!force && t - lastT < 40) { pending = true; return; }
+  pending = false; lastT = t;
+  if (lastSent === angle && !force) return;
+  lastSent = angle;
+  send({ type: 'mk-angle', a: angle });
+}
+setInterval(() => { if (pending) sendAngle(false); }, 40);
+function setFrom(clientX) {
+  const r = box.getBoundingClientRect();
+  const half = r.width / 2 - knob.offsetWidth * 0.35;
+  let v = (clientX - (r.left + r.width / 2)) / half;
+  v = Math.max(-1, Math.min(1, v));
+  if (Math.abs(v) < 0.06) v = 0;                    // 가운데 근처는 똑바로 위
+  angle = +v.toFixed(2);
+  knob.style.transform = `translateX(${angle * half}px)`;
+  knob.textContent = angle < -0.05 ? '⇖' : angle > 0.05 ? '⇗' : '⇧';
+  sendAngle(false);
+}
+box.addEventListener('pointerdown', (e) => { activeId = e.pointerId; box.setPointerCapture(e.pointerId); setFrom(e.clientX); });
+box.addEventListener('pointermove', (e) => { if (e.pointerId === activeId) setFrom(e.clientX); });
+const release = (e) => { if (e.pointerId === activeId) { activeId = null; sendAngle(true); } };
+box.addEventListener('pointerup', release);
+box.addEventListener('pointercancel', release);
+// 두 번 톡 누르면 똑바로 위로
+box.addEventListener('dblclick', () => { angle = 0; knob.style.transform = 'translateX(0)'; knob.textContent = '⇧'; sendAngle(true); });
+addEventListener('contextmenu', (e) => e.preventDefault());
+
+ws.onopen = () => { send({ type: 'mk-hello' }); sendAngle(true); };
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.type === 'mk-state') { phase = m.phase; score = m.score; poop = m.poop || 0; render(); }
+  // 쏘기 진동은 버튼을 누를 때 이미 했으니 게임에서 오는 shot 신호는 건너뛴다
+  if (m.type === 'mk-buzz' && m.kind !== 'shot' && BUZZ[m.kind]) vibrate(BUZZ[m.kind]);
+};
+render();
+</script>
+</body>
+</html>
