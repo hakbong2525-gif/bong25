@@ -701,8 +701,8 @@ function drawSprite(spr, x, y, k, dir, opts) {
 }
 function drawGauge(p) {
   const f = Math.min(1, p.sitT / p.poopT);
-  const h = pestH(p), w = Math.max(46 * unit, pestW(p) * 0.6), bh = 9 * unit;
-  const x = p.x - w / 2, y = p.y - Math.max(h, KIND[p.kind].S.stand[p.pose].h * sprK(KIND[p.kind].S.stand[p.pose])) - 18 * unit;
+  const w = Math.max(46 * unit, pestW(p) * 0.6), bh = 9 * unit;
+  const x = p.x - w / 2 + 12 * unit, y = p.y + 10 * unit;     // 발밑 벽에 그린다 (위쪽 점수판에 가리지 않게)
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.strokeStyle = 'rgba(90,70,40,.6)'; ctx.lineWidth = 2 * unit;
   ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, bh, bh / 2) : ctx.rect(x, y, w, bh); ctx.fill(); ctx.stroke();
