@@ -22,7 +22,10 @@
   @keyframes slotpop { 0% { transform: scale(1); } 50% { transform: scale(1.45); } 100% { transform: scale(1); } }
   .flyer { position: fixed; z-index: 5; pointer-events: none; object-fit: contain; transition: left .6s cubic-bezier(.5,0,.8,.4), top .6s cubic-bezier(.3,-0.6,.8,1), width .6s, height .6s; }
   #result { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); color: #ffd23f; font: bold 90px sans-serif; text-shadow: 0 4px 16px #000; text-align: center; display: none; }
+  #keys { position: fixed; left: 24px; bottom: 24px; color: #fff; font: bold 18px sans-serif; line-height: 1.7; background: rgba(13,22,38,.75); padding: 10px 16px; border-radius: 12px; }
+  #keys b { color: #ffd23f; }
 </style>
+<script src="/link.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
@@ -35,7 +38,8 @@
 <div id="msg"></div>
 <div id="hud"><div id="clock"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="rgba(13,22,38,.75)" stroke="rgba(255,255,255,.2)" stroke-width="12"/><circle id="ring" cx="75" cy="75" r="62" fill="none" stroke="#ffd23f" stroke-width="12" stroke-linecap="round" stroke-dasharray="389.56" stroke-dashoffset="0" transform="rotate(-90 75 75)"/></svg><span id="time">60</span></div><div id="collect"></div><div style="display:none">구슬 <span id="score">0</span>개</div></div>
 <div id="result"></div>
-<div id="qr"><img src="/qr" width="150"><p>폰으로 찍어요</p></div>
+<div id="keys"><b>키보드로도 돼요</b><br>스페이스: 시작 · 잡기<br>← → ↑ ↓: 집게 움직이기<br>L: 레이저 켜고 끄기</div>
+<div id="qr"><img id="qrimg" width="150"><p>폰으로 찍어요</p></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -453,14 +457,23 @@ function showMsg(t) {
 
 // ===== 게임 규칙: 1분(60초) 동안 몇 개 뽑나 =====
 const GAME_SEC = 60;
-const game = { phase: 'ready', score: 0, startAt: 0 };
+const game = { phase: 'ready', score: 0, startAt: 0, overAt: 0 };
 const timeEl = document.getElementById('time');
 const ringEl = document.getElementById('ring');
 const RING_LEN = 389.56;
 const scoreEl = document.getElementById('score');
 const resultEl = document.getElementById('result');
 
-const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+// 방 번호: 화면마다 따로 만들어 QR에 넣는다. 같은 방 번호끼리만 이어져서 다른 사람 게임과 섞이지 않는다 (새로고침해도 그대로)
+let roomId = '';
+try { roomId = sessionStorage.getItem('bongRoom') || ''; } catch (e) {}
+if (!roomId) {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let k = 0; k < 6; k++) roomId += A[Math.floor(Math.random() * A.length)];
+  try { sessionStorage.setItem('bongRoom', roomId); } catch (e) {}
+}
+document.getElementById('qrimg').src = '/qr?room=' + roomId;
+const ws = roomLink(roomId, { release: [{ type: 'move', dir: 0 }, { type: 'moveZ', dir: 0 }] });
 function broadcast() {
   if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'state', phase: game.phase, score: game.score, laser: laserOn }));
 }
@@ -477,6 +490,7 @@ function startGame() {
 
 function endGame() {
   game.phase = 'over';
+  game.overAt = performance.now();
   claw.dirX = 0; claw.dirZ = 0;
   timeEl.textContent = 0;
   ringEl.style.strokeDashoffset = RING_LEN;
@@ -507,8 +521,8 @@ function resetGame() {
 }
 
 // ===== 폰에서 오는 신호 =====
-ws.onmessage = (e) => {
-  const msg = JSON.parse(e.data);
+ws.onmessage = (e) => command(JSON.parse(e.data));
+function command(msg) {
   if (msg.type === 'hello') { broadcast(); return; }
   if (msg.type === 'start') { if (game.phase === 'ready') startGame(); return; }
   if (msg.type === 'reset') { resetGame(); return; }
@@ -518,7 +532,33 @@ ws.onmessage = (e) => {
   if (msg.type === 'move') { claw.dirX = msg.dir; }
   if (msg.type === 'moveZ') { claw.dirZ = msg.dir; }
   if (msg.type === 'grab') { claw.dirX = 0; claw.dirZ = 0; claw.state = 'down'; }
-};
+}
+
+// ===== 키보드: 화살표(또는 WASD)로 움직이고 스페이스(엔터)로 시작·잡기·다시 하기, L은 레이저 =====
+const MOVE_KEYS = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
+const held = new Set();   // 지금 누르고 있는 키
+let keyMoving = false;
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (MOVE_KEYS[e.code]) { held.add(e.code); e.preventDefault(); return; }
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (game.phase === 'ready') command({ type: 'start' });
+    else if (game.phase === 'over') { if (performance.now() - game.overAt > 1500) command({ type: 'reset' }); }   // 잡기를 누르다 결과가 바로 넘어가지 않게
+    else command({ type: 'grab' });
+  } else if (e.code === 'KeyL' && !e.repeat) command({ type: 'laser' });
+});
+addEventListener('keyup', (e) => held.delete(e.code));
+addEventListener('blur', () => held.clear());
+// 매 화면마다 확인해서, 집게가 돌아온 뒤에도 누르고 있던 키가 그대로 먹게 한다. 키를 안 쓰면 폰 조종기를 건드리지 않는다
+function readKeys() {
+  if (!held.size && !keyMoving) return;
+  const on = (d) => [...held].some((c) => MOVE_KEYS[c] === d) ? 1 : 0;
+  command({ type: 'move', dir: on('r') - on('l') });
+  command({ type: 'moveZ', dir: on('d') - on('u') });
+  keyMoving = held.size > 0;
+}
 
 // ===== 집게 동작 =====
 const dt = 1 / 60;
@@ -723,6 +763,7 @@ function updateTimer() {
 
 function loop() {
   world.step(dt);
+  readKeys();
   updateClaw();
   updateLaser();
   updateDropped();
@@ -740,6 +781,7 @@ function loop() {
   requestAnimationFrame(loop);
 }
 loop();
+window.__claw = { game, claw, startGame, endGame, resetGame, get laser() { return laserOn; } };   // 시험용
 </script>
 </body>
 </html>

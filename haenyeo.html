@@ -75,6 +75,7 @@
   }
 </style>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="/link.js"></script>
 </head>
 <body>
 <canvas id="cv"></canvas>
@@ -109,7 +110,15 @@ const WEED = [{"d":"UklGRgJhAABXRUJQVlA4WAoAAAAQAAAA8wAA5QAAQUxQSGcqAAABCYmxbQVh
 <script>
 (() => {
 // ===== 폰 조종기 QR =====
-const padUrl = location.origin + '/haenyeo-pad.html';
+// 방 번호: 화면마다 따로 만들어 QR에 넣는다. 같은 방 번호끼리만 이어져서 다른 사람 게임과 섞이지 않는다 (새로고침해도 그대로)
+let roomId = '';
+try { roomId = sessionStorage.getItem('bongRoom') || ''; } catch (e) {}
+if (!roomId) {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let k = 0; k < 6; k++) roomId += A[Math.floor(Math.random() * A.length)];
+  try { sessionStorage.setItem('bongRoom', roomId); } catch (e) {}
+}
+const padUrl = location.origin + '/haenyeo-pad.html?room=' + roomId;
 try {
   const qr = window.qrcode(0, 'M');
   qr.addData(padUrl);
@@ -452,7 +461,7 @@ const bfill = document.getElementById('bfill'), scoreEl = document.getElementByI
 const catchEl = document.getElementById('catch');
 
 let ws = null;
-try { ws = new WebSocket((location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host); } catch (e) { ws = null; }
+try { ws = roomLink(roomId, { release: [{ type: 'h-move', x: 0, y: 0 }, { type: 'h-boost-up' }] }); } catch (e) { ws = null; }
 const wsSend = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 function broadcast() { wsSend({ type: 'h-state', phase: game.phase, score: game.score, who }); }
 if (ws) { ws.onopen = () => { broadcast(); sendRig(true); }; ws.onerror = () => {}; }

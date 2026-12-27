@@ -50,6 +50,7 @@
   }
 </style>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="/link.js"></script>
 </head>
 <body>
 <canvas id="cv"></canvas>
@@ -73,7 +74,15 @@ const BG = "UklGRj7NAQBXRUJQVlA4IDLNAQBQTQidASpABfQCPm0ylEckIyImqLQ7QNANiWNBMKzn
 <script>
 (() => {
 // ===== 폰 조종기 QR (이 게임 전용 조종기) =====
-const padUrl = location.origin + '/gyul-pad.html';
+// 방 번호: 화면마다 따로 만들어 QR에 넣는다. 같은 방 번호끼리만 이어져서 다른 사람 게임과 섞이지 않는다 (새로고침해도 그대로)
+let roomId = '';
+try { roomId = sessionStorage.getItem('bongRoom') || ''; } catch (e) {}
+if (!roomId) {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let k = 0; k < 6; k++) roomId += A[Math.floor(Math.random() * A.length)];
+  try { sessionStorage.setItem('bongRoom', roomId); } catch (e) {}
+}
+const padUrl = location.origin + '/gyul-pad.html?room=' + roomId;
 try {
   const qr = window.qrcode(0, 'M');
   qr.addData(padUrl);
@@ -245,7 +254,7 @@ const RING_LEN = 389.56;
 const resultEl = document.getElementById('result');
 
 let ws = null;
-try { ws = new WebSocket((location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host); } catch (e) { ws = null; }
+try { ws = roomLink(roomId, { release: [{ type: 'g-move', x: 0 }] }); } catch (e) { ws = null; }
 const wsSend = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 function broadcast() { wsSend({ type: 'g-state', phase: game.phase, score: game.score, who }); }
 if (ws) { ws.onopen = broadcast; ws.onerror = () => {}; }
@@ -260,7 +269,7 @@ function startGame() {
   broadcast();
 }
 function endGame() {
-  game.phase = 'over';
+  game.phase = 'over'; game.overAt = performance.now();
   timeEl.textContent = 0;
   ringEl.style.strokeDashoffset = RING_LEN;
   const got = slots.filter((s) => s.n > 0).length;
@@ -301,13 +310,15 @@ function command(m) {
 }
 if (ws) ws.onmessage = (e) => { try { command(JSON.parse(e.data)); } catch (err) {} };
 
+// 끝나는 순간 누르고 있던 키나 손가락 때문에 결과가 바로 넘어가지 않게 1.5초는 그대로 보여 준다
+function resetAfterLook() { if (performance.now() - game.overAt > 1500) resetGame(); }
 addEventListener('keydown', (e) => {
   if (e.code === 'ArrowLeft') { keys.l = 1; if (game.phase === 'select') { highlight(0); broadcast(); } }
   else if (e.code === 'ArrowRight') { keys.r = 1; if (game.phase === 'select') { highlight(1); broadcast(); } }
   else if (e.code === 'Space' || e.code === 'Enter') {
     if (e.repeat) return;
     if (game.phase === 'select') pick(who);
-    else if (game.phase === 'over') resetGame();
+    else if (game.phase === 'over') resetAfterLook();
   } else return;
   e.preventDefault();
 });
@@ -318,7 +329,7 @@ addEventListener('keyup', (e) => {
 // 화면을 누르고 끌면 그쪽으로 걸어간다
 cv.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') touchPlay = true;
-  if (game.phase === 'over') { resetGame(); return; }
+  if (game.phase === 'over') { resetAfterLook(); return; }
   if (game.phase !== 'playing') return;
   cv.setPointerCapture(e.pointerId);
   dragX = e.clientX / cw;

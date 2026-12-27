@@ -41,9 +41,13 @@
 <button id="fire" class="big">쏘기!</button>
 <div id="angle"><div id="alabel">◀ 각도 ▶</div><div id="track"></div><div id="knob">⇧</div></div>
 
+<script src="/link.js"></script>
 <script>
-const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
-const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+// QR에 들어 있는 방 번호. 같은 방의 게임 화면하고만 이어진다
+const roomId = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+if (!roomId) document.getElementById('hint').textContent = '게임 화면의 QR을 폰 카메라로 찍어서 들어오세요';
+const ws = roomLink(roomId, { hint: document.getElementById('hint') });
+const send = (o) => ws.send(JSON.stringify(o));
 
 // ===== 시작 / 다시 하기 =====
 const go = document.getElementById('go');
