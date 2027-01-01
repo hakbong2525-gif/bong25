@@ -390,11 +390,24 @@ clawHub.position.y = -1.1;
 clawGroup.add(clawHub);
 
 const fingers = [];
+// 몸통과 다리 사이를 메우는 이음쇠: 다리가 벌어져도 틈이 보이지 않게 한다
+const jointGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.36, 20);
+const bracketGeo = new THREE.BoxGeometry(0.4, 0.4, 0.34);
 for (let i = 0; i < 3; i++) {
   const pivot = new THREE.Group();
   pivot.position.set(0, 0.2, 0);
   pivot.rotation.y = (i / 3) * Math.PI * 2;
   clawGroup.add(pivot);
+
+  const bracket = new THREE.Mesh(bracketGeo, steel);
+  bracket.position.set(0.42, 0, 0);
+  bracket.castShadow = true;
+  pivot.add(bracket);
+  const joint = new THREE.Mesh(jointGeo, steel);
+  joint.rotation.x = Math.PI / 2;
+  joint.position.set(0.62, 0, 0);
+  joint.castShadow = true;
+  pivot.add(joint);
 
   const arm = new THREE.Group();
   arm.position.set(0.6, 0, 0);
